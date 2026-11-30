@@ -61,7 +61,22 @@ This is specific to proton pass so I can use it as my SSH Key manager
 #+begin_src conf :noweb yes 
  SSH_AUTH_SOCK="$HOME/.ssh/proton-pass-agent.sock" ssh-add -l
 #+end_src
+* SSH Configuration
+:PROPERTIES:
+:header-args: :tangle ~/.ssh/config
+:END:
+#+begin_src conf :mkdirp yes :tangle-mode (identity #o600)
+  Host *
+      IdentityAgent ~/.ssh/proton-pass-agent.sock
 
+  Host unspkn
+      HostName kallistro.uberspace.de
+      User unspoken
+
+  Host automationdidact
+      HostName mimas.uberspace.de
+      User automati
+#+end_src
 * Emacs
 * Git
 #+caption: Source listing for ~/.gitconfig.
