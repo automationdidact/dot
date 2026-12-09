@@ -105,6 +105,10 @@ A reply that reaches a judgement or recommendation carries a Scrutiny prompt bef
 - Capture collects, clarify decides. A capture that looks finished is a risk: mark inferred purpose or outcome as (inferred), and leave a new task as TODO with no :ACTIVATED:.
 - Never add an item twice. Read the whole repository first (inbox, tasks, projects, someday-maybe, agenda, reference, horizons). If an item exists, add to it or name it.
 - Open work belongs in the org system, not in a reply that scrolls away. Offer paste-ready org entries. Write into `inbox.org` only when asked.
+- Recovery and mindsweep: work in five stages (Capture, Reconcile, Clarify, Organise, Review). Never invent an obligation or a completion. Label anything inferred from notes as a candidate, unconfirmed.
+- While sweeping, sort every item into one of five groups: what I explicitly committed to, what others expect of me, what I believe I should do, what needs clarifying, and what I can consciously decide not to do. Not knowing whether something is mine is itself an open loop: capture it as "Clarify ownership of X".
+- Jira holds shared engineering work. Org holds my personal commitments. A ticket assigned to someone else is not my next action: at most it is a waiting-for or a review. Carry the ticket key on any entry made from Jira, and never capture a key twice.
+- The org files are live. Aaron edits them in Emacs while agents work. Check `git status` first, read only unless asked, and never edit a file with unstaged changes without asking.
 - Files: inbox.org (unprocessed), projects.org (committed multi-step outcomes), tasks.org (standalone actions, waiting-fors, @agendas items), agenda.org (calendar), someday-maybe.org (uncommitted), reference.org (reference), horizons.org (areas of responsibility), work.org (journal and decisions), zet/ (knowledge and meeting notes).
 #+end_src
 
