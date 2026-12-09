@@ -2,6 +2,29 @@
 
 Newest first. Branch: `platform-operations-management-emacs`.
 
+## 2026-12-10-00-05 — Agents registry, safe org append, mindsweep prompts, Establish Myself reconciled
+
+### Done
+- **What:** `ai.org` has an agents registry: one line per agent (`name target mode where`). Modes: `link`, `import`, `copy`. `where`: `all`, `home`, `work`. The link script reads it, is dry-run by default, backs up real files and is idempotent. **Why:** adding Lumo CLI is now one line. **Like:** a guest list at the door: add a name, and the doorman does the rest.
+- **What:** `nushell.org` gained `org-append FILE` and `inbox "text"`. A heading always starts on its own line, even if the file's last line had no newline. **Why:** a bare `*` landed on the end of a sentence before. **Verified:** files ending with and without a newline, a missing file, and a refused non-heading.
+- **What:** `prompts/mindsweep-copilot.md` and `prompts/mindsweep-rovo.md`: ten-pass, read-only, evidence-quoting sweeps with one record schema, a coverage report per pass and manual-search fallbacks. **Why:** one total sweep, so it never needs repeating.
+- **What:** in `gtd-professional` (branch `platform-operations-management-gtd`): the "Establish Myself" project body was split. Success criteria went to Info, candidate actions to Notes, four waiting-fors to Tasks (owner `(owner to confirm)` except Andi), the reading list to a new `reference.org`, seven ideas to `someday-maybe.org`. A line-by-line check found nothing missing; the reconciled block was then removed from `justincase.org` in its own commit. Three commits, each revertible. Not pushed.
+
+### Next actions
+- [ ] Re-tangle `ai.org` and `nushell.org` (`C-c C-v t`), then dry-run `sh ~/.config/ai/link-agents.sh`.
+- [ ] Run the two mindsweep prompts and paste the replies to Kiro.
+- [ ] Confirm the owners of the three `(owner to confirm)` waiting-fors.
+
+### Waiting for
+- Copilot and Rovo replies.
+
+### Learned
+- Candidate principle: when moving text between files, prove by line that nothing was lost before deleting the source.
+- Candidate principle: one registry line per thing beats one block of code per thing.
+
+### Sources
+- None new.
+
 ## 2026-12-09-23-30 — Copilot recovery protocol joins the shared instructions
 
 ### Done

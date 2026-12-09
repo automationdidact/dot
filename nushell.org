@@ -92,7 +92,41 @@ alias awsid = aws sts get-caller-identity
 def hgrep [term: string] {
     history | where command =~ $term
 }
+
+# Append an entry to the END of an org file, safely.
+# If the file does not end with a newline, add one first, so the "*" of a new
+# heading always starts its own line and never lands on the last sentence of
+# the previous entry. Reads the entry from the pipeline.
+#   "* TODO Ring the supplier\n/Captured/ [2026-12-10 Thu 09:00]" | org-append ~/repos/gtd-professional/inbox.org
+def org-append [file: path] {
+    let entry = ($in | into string | str trim --right)
+    if ($entry | is-empty) { error make {msg: "nothing to append"} }
+    if not ($entry | str starts-with "*") {
+        error make {msg: "an org heading must start with *"}
+    }
+    let existing = (if ($file | path exists) { open --raw $file } else { "" })
+    let lead = (if ($existing | is-empty) or ($existing | str ends-with "\n") { "" } else { "\n" })
+    $"($lead)($entry)\n" | save --append --raw $file
+}
+
+# Capture one line into the professional inbox, in my format:
+#   inbox "Ring the supplier"
+# The root can be changed with $env.ORG_ROOT (default: gtd-professional).
+def inbox [text: string] {
+    let root = ($env.ORG_ROOT? | default ($env.HOME | path join "repos" "gtd-professional"))
+    let stamp = (date now | format date "%Y-%m-%d %a %H:%M")
+    $"* TODO ($text)\n/Captured/ [($stamp)]" | org-append ($root | path join "inbox.org")
+}
 #+end_src
+
+* Adding to an org file from the shell
+=org-append FILE= puts a heading at the end of a file and guarantees the
+asterisk starts a new line, even when the file's last line had no newline. It
+refuses anything that does not start with =*=. =inbox "text"= is the same for
+the professional inbox, with the =/Captured/= line in my format.
+
+Emacs has =global-auto-revert-mode= on, so an unmodified buffer shows the new
+entry on its own. If a buffer has unsaved changes, Emacs warns before saving.
 
 * Becoming my login experience
 Three ways, from gentlest to firmest. I choose; none is applied for me.

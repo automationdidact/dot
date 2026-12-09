@@ -16,15 +16,11 @@ else holds a copy.
 - Tangling (=C-c C-v t=) assembles the instruction blocks into one file,
   =~/.config/ai/AGENTS.md=. =AGENTS.md= is the open convention most agents
   already read.
-- A small script then points each tool at that one file with a symlink. A
-  symlink is a signpost, not a copy, so an edit shows up everywhere at once.
+- A small script then gives each tool the file, by symlink, import or copy (see
+  the registry). A symlink is a signpost, not a copy, so an edit shows up everywhere at once.
 
-| Tool       | Where it looks                     | How it gets the file             |
-|------------+------------------------------------+----------------------------------|
-| Kiro       | =~/.kiro/steering/AGENTS.md=       | symlink to the assembled file    |
-| Rovo Dev   | =~/.rovodev/AGENTS.md=             | symlink to the assembled file    |
-| Claude     | =~/.claude/CLAUDE.md=              | symlink to the assembled file    |
-| Gemini     | =~/.gemini/GEMINI.md=              | home machine only: a tiny file that imports the assembled file and my local context |
+Which tools get the file is decided in one place: the *agents registry*
+(heading "Agents registry" below). One line per agent. To add one, add a line.
 
 Sources: [[https://kiro.dev/changelog/ide/0-5/][Kiro: AGENTS.md in the global steering folder]],
 [[https://support.atlassian.com/rovo/docs/use-memory-in-rovo-dev-cli/][Rovo Dev CLI: user memory is ~/.rovodev/AGENTS.md]],
@@ -169,51 +165,90 @@ something new. Never let them steer content, conclusions or tone.
 #+end_src
 
 * Targets
+** Agents registry
+*This is the one place to add an agent.* One line each: =name  target  mode  where=.
+
+- =name=: a label, only for the report.
+- =target=: the file that tool reads for global instructions (find it in the tool's docs). =~/= is fine. No spaces.
+- =mode=: =link= (symlink to the shared file; best), =import= (a tiny file that imports the shared file and my local context; for tools that support =@file= imports), or =copy= (a plain copy, for tools that refuse symlinks).
+- =where=: =all=, =home= (only when =AI_HOME= is set) or =work= (only when it is not).
+
+*To add a new agent, for example Lumo CLI:*
+1. Find its global instruction file in its docs. Say =~/.lumo/AGENTS.md=.
+2. Add one line below: =lumo  ~/.lumo/AGENTS.md  link  home=.
+3. Tangle (=C-c C-v t=), then =sh ~/.config/ai/link-agents.sh= (dry run), then add =--apply=.
+
+#+begin_src conf :tangle ~/.config/ai/agents.conf
+# name     target                         mode    where
+kiro       ~/.kiro/steering/AGENTS.md     link    all
+rovodev    ~/.rovodev/AGENTS.md           link    all
+claude     ~/.claude/CLAUDE.md            link    all
+gemini     ~/.gemini/GEMINI.md            import  home
+# lumo     ~/.lumo/AGENTS.md              link    home
+#+end_src
+
 ** Link script
-Run =sh ~/.config/ai/link-agents.sh= for a dry run, then add =--apply=.
-It backs up any real file before replacing it with a symlink.
+Reads the registry above. Dry run by default; it backs up any real file before
+replacing it, and never touches a file it did not generate or link.
 
 #+begin_src sh :tangle ~/.config/ai/link-agents.sh :tangle-mode (identity #o755)
 #!/bin/sh
 # Generated from dot/ai.org. Edit there.
 # Usage: link-agents.sh            dry run: says what would happen
 #        link-agents.sh --apply    does it
-SRC="$HOME/.config/ai/AGENTS.md"
+AI="$HOME/.config/ai"
+SRC="$AI/AGENTS.md"
+CTX="$AI/context.local.md"
+CONF="$AI/agents.conf"
 APPLY=0
 [ "$1" = "--apply" ] && APPLY=1
+STAMP=$(date +%Y%m%d%H%M)
+TMP=$(mktemp)
+trap 'rm -f "$TMP"' EXIT
 
-link() {
-  t="$1"
-  if [ -L "$t" ] && [ "$(readlink "$t")" = "$SRC" ]; then
-    echo "ok       $t"
-    return
+[ -f "$SRC" ] || { echo "missing $SRC: tangle ai.org first (C-c C-v t)"; exit 1; }
+[ -f "$CONF" ] || { echo "missing $CONF: tangle ai.org first (C-c C-v t)"; exit 1; }
+
+# What an import-mode file contains.
+{
+  echo "# Generated from dot/ai.org by link-agents.sh. Edit there."
+  echo "@$SRC"
+  [ -f "$CTX" ] && echo "@$CTX"
+} > "$TMP"
+
+place() {  # place TARGET MODE
+  t="$1"; mode="$2"
+  case "$mode" in
+    link)   [ -L "$t" ] && [ "$(readlink "$t")" = "$SRC" ] && { echo "ok       $t"; return; } ;;
+    copy)   [ -f "$t" ] && [ ! -L "$t" ] && cmp -s "$SRC" "$t" && { echo "ok       $t"; return; } ;;
+    import) [ -f "$t" ] && [ ! -L "$t" ] && cmp -s "$TMP" "$t" && { echo "ok       $t"; return; } ;;
+  esac
+  # A real file that is not ours: back it up first.
+  if [ -f "$t" ] && [ ! -L "$t" ] && ! head -1 "$t" | grep -q "Generated from dot/ai.org"; then
+    echo "backup   $t -> $t.bak-$STAMP"
+    [ "$APPLY" = 1 ] && mv "$t" "$t.bak-$STAMP"
   fi
-  if [ -e "$t" ] && [ ! -L "$t" ]; then
-    b="$t.bak-$(date +%Y%m%d%H%M)"
-    echo "backup   $t -> $b"
-    [ "$APPLY" = 1 ] && mv "$t" "$b"
-  fi
-  echo "link     $t -> $SRC"
+  echo "$mode     $t"
   if [ "$APPLY" = 1 ]; then
     mkdir -p "$(dirname "$t")"
-    ln -sfn "$SRC" "$t"
+    case "$mode" in
+      link)   ln -sfn "$SRC" "$t" ;;
+      copy)   rm -f "$t"; cp "$SRC" "$t" ;;
+      import) rm -f "$t"; cp "$TMP" "$t"; chmod 644 "$t" ;;
+    esac
   fi
 }
 
-[ -f "$SRC" ] || { echo "missing $SRC: tangle ai.org first (C-c C-v t)"; exit 1; }
-link "$HOME/.kiro/steering/AGENTS.md"
-link "$HOME/.rovodev/AGENTS.md"
-link "$HOME/.claude/CLAUDE.md"
-[ -n "$AI_HOME" ] || echo "skip     Gemini (set AI_HOME=1 on the home machine to tangle its file)"
+grep -v '^[[:space:]]*#' "$CONF" | grep -v '^[[:space:]]*$' | while read -r name target mode where; do
+  target=$(printf '%s' "$target" | sed "s#^~/#$HOME/#")
+  case "$mode" in link|copy|import) ;; *) echo "bad      $name: unknown mode '$mode'"; continue ;; esac
+  case "$where" in
+    home) [ -n "$AI_HOME" ] || { echo "skip     $name (home only; set AI_HOME=1)"; continue; } ;;
+    work) [ -z "$AI_HOME" ] || { echo "skip     $name (work only)"; continue; } ;;
+    all|"") ;;
+    *) echo "bad      $name: unknown where '$where'"; continue ;;
+  esac
+  place "$target" "$mode"
+done
 [ "$APPLY" = 1 ] || echo "dry run only: add --apply to make the changes"
-#+end_src
-
-** Gemini (home machine only)
-Written only when =AI_HOME= is set in the environment. It imports the shared
-instructions and my local context. Paths are relative to =~/.gemini/=.
-
-#+begin_src markdown :tangle (if (getenv "AI_HOME") "~/.gemini/GEMINI.md" "no")
-# Personal Gemini context (generated from dot/ai.org)
-@../.config/ai/AGENTS.md
-@../.config/ai/context.local.md
 #+end_src
