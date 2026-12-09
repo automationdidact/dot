@@ -6,7 +6,7 @@
 
 * How this file works
 Emacs reads =~/.emacs.d/init.el=, which is generated from the blocks below
-(=C-c C-v t= in this buffer, or =make tangle= in this repo). Each block is one
+(=C-c C-v t= in this buffer). Each block is one
 numbered section of the previous flat =.emacs=, kept verbatim, so the file is
 a faithful wrapper first and a literate configuration later. ~/.emacs must not
 exist: Emacs would read it instead of init.el.
@@ -16,6 +16,14 @@ on 2026-12-09), or check out the previous commit of this file and tangle.
 
 Autosync stays disabled: =autosync.nu= is not in this repo, so every sync call
 reports "not found" and nothing is committed or pushed by Emacs.
+
+Tests: =emacs --batch -l tests/project-health-test.el -f ert-run-tests-batch-and-exit=
+
+Changes since the flat =.emacs=:
+- 5b adds =my/org-project-health= (READY / WAITING / STALLED / PAUSED). The
+  dashboard's Projects block now shows each project's state, counts and a
+  NO NEXT flag, and a one-line tally in its header. Nothing else changed.
+- To pause a project: =:PROJECT_PAUSED: t= in its properties, or the tag =paused=.
 
 * Header
 #+begin_src emacs-lisp
@@ -1385,9 +1393,9 @@ it names the file to refile it from (C-c C-w)."
             ;; Allen's Projects column (p. 2): every active project, one line
             ;; each. C-c a P browses them.
             (tags "LEVEL=1/-DONE"
-                  ((org-agenda-overriding-header "\n» Projects")
+                  ((org-agenda-overriding-header (my/org-project-health-header))
                    (org-agenda-files (my/org-shown-file "projects.org"))
-                   (org-agenda-prefix-format "  ")))
+                   (org-agenda-prefix-format "  %(my/org-project-health-prefix)")))
 
             ;; Section 4: Next actions by context, as on Allen's initial
             ;; screen (Calls, Other, Errands). Each row shows its project.
@@ -2130,6 +2138,82 @@ as (TITLE . POSITION), in file order."
   (org-roam-ui-follow t)
   (org-roam-ui-update-on-save t)
   (org-roam-ui-open-on-start nil))
+#+end_src
+
+* 5b. Project health (dashboard)
+Dashboard-only classification of each project (level-1 heading in
+=projects.org=). It reads the file and changes nothing: no TODO states, no
+data. Idea borrowed from the Org Mode 2027 starter kit's PROJECTS block (one
+line per project, "NO NEXT" flag); the kit itself is not loaded.
+
+- READY: an executable NEXT exists (not scheduled in the future, and not a
+  discussion item tagged =@agendas=).
+- WAITING: no executable NEXT, but a WAITING item exists.
+- STALLED: neither; the project has no NEXT and no recognised blocker.
+- PAUSED: deliberately deferred: property =PROJECT_PAUSED: t= or tag =paused=.
+  Paused wins over the others.
+
+#+begin_src emacs-lisp
+;;; ============================================================
+;;; 5b. PROJECT HEALTH (dashboard only; reads, never writes)
+;;; ============================================================
+
+(defun my--org-project-paused-p ()
+  "Non-nil when the project at point is deliberately deferred."
+  (or (member (org-entry-get nil "PROJECT_PAUSED") '("t" "yes"))
+      (member "paused" (org-get-tags nil t))))
+
+(defun my--org-scheduled-future-p ()
+  "Non-nil when the entry at point is scheduled after today."
+  (let ((s (org-entry-get nil "SCHEDULED")))
+    (and s (> (org-time-string-to-absolute s) (org-today)))))
+
+(defun my/org-project-health ()
+  "Classify the project (level-1 heading) at point.
+Return (:state STATE :next N :wait N :todo N), STATE being `ready',
+`waiting', `stalled' or `paused'. Reads only; changes nothing."
+  (let ((next 0) (wait 0) (todo 0))
+    (org-map-entries
+     (lambda ()
+       (when (> (org-current-level) 1)
+         (pcase (org-get-todo-state)
+           ("NEXT" (unless (or (member "@agendas" (org-get-tags nil t))
+                               (my--org-scheduled-future-p))
+                     (setq next (1+ next))))
+           ("WAITING" (setq wait (1+ wait)))
+           ("TODO" (setq todo (1+ todo))))))
+     nil 'tree)
+    (list :state (cond ((my--org-project-paused-p) 'paused)
+                       ((> next 0) 'ready)
+                       ((> wait 0) 'waiting)
+                       (t 'stalled))
+          :next next :wait wait :todo todo)))
+
+(defun my/org-project-health-prefix ()
+  "One-line summary for the project heading at point (agenda prefix)."
+  (let* ((h (my/org-project-health))
+         (state (plist-get h :state))
+         (label (propertize (format "%-8s" (upcase (symbol-name state)))
+                            'face (pcase state
+                                    ('ready 'success) ('waiting 'warning)
+                                    ('stalled 'error) (_ 'shadow))))
+         (counts (format "%d next, %d waiting, %d to do"
+                         (plist-get h :next) (plist-get h :wait) (plist-get h :todo)))
+         (flag (if (and (= (plist-get h :next) 0) (not (eq state 'paused)))
+                   (propertize "NO NEXT " 'face 'warning)
+                 "")))
+    (format "%s %s %s  " label (propertize (format "%-28s" counts) 'face 'shadow) flag)))
+
+(defun my/org-project-health-header ()
+  "Dashboard header: how many projects are ready, waiting, stalled, paused."
+  (let ((n (list (cons 'ready 0) (cons 'waiting 0) (cons 'stalled 0) (cons 'paused 0))))
+    (dolist (m (org-map-entries #'point-marker "LEVEL=1/-DONE"
+                                (my/org-shown-file "projects.org")))
+      (let ((state (org-with-point-at m (plist-get (my/org-project-health) :state))))
+        (cl-incf (alist-get state n))))
+    (format "\n» Projects: %d ready · %d waiting · %d stalled · %d paused"
+            (alist-get 'ready n) (alist-get 'waiting n)
+            (alist-get 'stalled n) (alist-get 'paused n))))
 #+end_src
 
 * 6. Languages
