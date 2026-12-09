@@ -12,10 +12,10 @@ import redacting as R  # noqa: E402
 SCRIPT = os.path.join(HERE, "redacting.py")
 MAP = (
     "# comment\n"
-    "Alice\tAlice Example,Ali\tPlatform\tDevOps Engineer\n"
-    "Amir\t\tPlatform\tDevOps Engineer\n"
-    "Bob\tRobert Sample\tQA\tQA Lead\n"
-    "=Mills\t\tProduct\tProduct Owner\n"
+    "Alice\tAlice Example\tAli\tPlatform\tDevOps Engineer\n"
+    "Amir\tAmir Evans\t\tPlatform\tDevOps Engineer\n"
+    "Bob\tRobert Sample\t\tQA\tQA Lead\n"
+    "=Mills\tMills Parker\t\tProduct\tProduct Owner\n"
 )
 
 
@@ -30,12 +30,16 @@ def people(text=MAP):
 
 class Roles(unittest.TestCase):
     def test_title_plus_initial(self):
-        self.assertEqual(["DevOpsEngineer_A", "DevOpsEngineer_Am", "QALead_B", "ProductOwner_M"],
+        self.assertEqual(["DevOpsEngineer_AE", "DevOpsEngineer_AmE", "QALead_RS", "ProductOwner_MP"],
                          [p.role for p in people()])
 
     def test_override(self):
-        p = people("Cy\t\tT\tLead\tLeadCy\n")
+        p = people("Cy\tCy Dane\t\tT\tLead\tLeadCy\n")
         self.assertEqual("LeadCy", p[0].role)
+
+    def test_single_word_full_name_is_refused(self):
+        with self.assertRaises(R.MapError):
+            people("Cy\tCy\t\tT\tLead\\n".replace("\\n", "\n"))
 
     def test_bad_line(self):
         with self.assertRaises(R.MapError):
@@ -43,7 +47,7 @@ class Roles(unittest.TestCase):
 
     def test_alias_shared_by_two_people(self):
         with self.assertRaises(R.MapError):
-            R.Redactor(people("Al\tPat\tT\tA\nBo\tPat\tT\tB\n"))
+            R.Redactor(people("Al\tAl Hart\tPat\tT\tA\nBo\tBo Lane\tPat\tT\tB\n"))
 
 
 class Redaction(unittest.TestCase):
@@ -52,24 +56,24 @@ class Redaction(unittest.TestCase):
 
     def test_clean_names_tags_possessives_and_case(self):
         out = self.r.clean("Ask Alice :@agendas:Alice:\nali's view; ALICE EXAMPLE said\n")
-        self.assertEqual("Ask DevOpsEngineer_A :@agendas:DevOpsEngineer_A:\n"
-                         "DevOpsEngineer_A's view; DevOpsEngineer_A said\n", out)
+        self.assertEqual("Ask DevOpsEngineer_AE :@agendas:DevOpsEngineer_AE:\n"
+                         "DevOpsEngineer_AE's view; DevOpsEngineer_AE said\n", out)
 
     def test_longest_form_wins(self):
-        self.assertEqual("DevOpsEngineer_A", self.r.clean("Alice Example"))
+        self.assertEqual("DevOpsEngineer_AE", self.r.clean("Alice Example"))
 
     def test_word_boundaries(self):
         self.assertEqual("Alicent Amirah Bobcat", self.r.clean("Alicent Amirah Bobcat"))
 
     def test_case_sensitive_alias(self):
-        self.assertEqual("ProductOwner_M and 100 mills", self.r.clean("Mills and 100 mills"))
+        self.assertEqual("ProductOwner_MP and 100 mills", self.r.clean("Mills and 100 mills"))
 
     def test_idempotent(self):
         once = self.r.clean("Alice and Bob")
         self.assertEqual(once, self.r.clean(once))
 
     def test_smudge_role_to_name(self):
-        self.assertEqual("ask Alice, Bob", self.r.smudge("ask DevOpsEngineer_A, QALead_B"))
+        self.assertEqual("ask Alice, Bob", self.r.smudge("ask DevOpsEngineer_AE, QALead_RS"))
 
     def test_hits(self):
         hits = list(self.r.hits("x\nBob here\n"))
@@ -111,7 +115,7 @@ class GitIntegration(unittest.TestCase):
         self.sh("git", "commit", "-q", "-m", "note", cwd=d)
         stored = self.sh("git", "show", "HEAD:n.org", cwd=d).stdout
         self.assertNotIn("Alice", stored)
-        self.assertIn("DevOpsEngineer_A", stored)
+        self.assertIn("DevOpsEngineer_AE", stored)
         self.assertIn("Alice", open(path).read())
 
     def test_hooks_only_blocks_commit_and_push(self):
@@ -124,7 +128,7 @@ class GitIntegration(unittest.TestCase):
         self.sh("git", "add", "n.org", cwd=d)
         blocked = self.sh("git", "commit", "-q", "-m", "note", cwd=d, ok=False)
         self.assertNotEqual(0, blocked.returncode)
-        self.assertIn("QALead_B", blocked.stderr)
+        self.assertIn("QALead_RS", blocked.stderr)
         # bypassing pre-commit must still be stopped by pre-push
         self.sh("git", "commit", "-q", "--no-verify", "-m", "note", cwd=d)
         pushed = self.sh("git", "push", "-q", "origin", "HEAD:refs/heads/x", cwd=d, ok=False)

@@ -1,0 +1,118 @@
+#+TITLE:         Nushell configuration (single source of truth)
+#+AUTHOR:        Aaron Miller
+#+DESCRIPTION:   Tangles to Nushell's config folder. Edit here, never in the tangled files.
+#+STARTUP:       content
+#+PROPERTY:      header-args :comments no :mkdirp yes
+
+* How this file works
+Nushell reads =env.nu= then =config.nu= from its config folder. This file
+writes both (=C-c C-v t=), so it is the one place I edit.
+
+- macOS: =~/Library/Application Support/nushell/=
+- Linux and WSL: =~/.config/nushell/=
+The tangle path picks the right one by itself.
+
+This is a small, fresh start, not the old setup. The archived config
+(=dot-archive/nushell=) was built for Linux and a past employer: its =PATH=
+leaves out Homebrew, and it holds old AWS profile names. Good ideas from it
+(starship, carapace, helper scripts, places, git rituals) come back one at a
+time, only after the basics work (principle 67).
+
+Rollback: delete the two tangled files. Nushell recreates its stock stubs on
+the next start. Nothing else depends on them.
+
+* env.nu
+#+begin_src nushell :tangle (if (eq system-type 'darwin) "~/Library/Application Support/nushell/env.nu" "~/.config/nushell/env.nu")
+# env.nu: generated from dot/nushell.org. Edit there.
+# Runs before config.nu. Environment only.
+
+# PATH: keep what the system gave us, put my tools in front.
+#   ~/.local/bin        Kiro CLI, mise
+#   mise shims          every tool mise manages (nu, terraform, starship ...)
+#   Homebrew            Apple Silicon first, then Intel
+$env.PATH = (
+    $env.PATH
+    | prepend [
+        ($env.HOME | path join ".local" "bin")
+        ($env.HOME | path join ".local" "share" "mise" "shims")
+        "/opt/homebrew/bin"
+        "/opt/homebrew/sbin"
+        "/usr/local/bin"
+    ]
+    | uniq
+)
+
+# Editor: a running Emacs daemon, or start one (the empty -a).
+$env.EDITOR = "emacsclient -nw -a ''"
+$env.VISUAL = $env.EDITOR
+
+# AWS: start every shell with no profile selected, so nothing runs against
+# an account by accident. Pick one on purpose (aws sso login --profile ...).
+try { hide-env AWS_PROFILE }
+#+end_src
+
+* config.nu
+#+begin_src nushell :tangle (if (eq system-type 'darwin) "~/Library/Application Support/nushell/config.nu" "~/.config/nushell/config.nu")
+# config.nu: generated from dot/nushell.org. Edit there.
+# Runs after env.nu. Interactive settings and aliases.
+
+# Settings
+$env.config.show_banner = false
+$env.config.edit_mode = "emacs"
+$env.config.table.mode = "rounded"
+$env.config.history.max_size = 10000
+$env.config.completions.case_sensitive = false
+$env.config.completions.algorithm = "fuzzy"
+
+# Navigation
+alias .. = cd ..
+alias ... = cd ../..
+alias c = clear
+alias la = ls -a
+alias ll = ls -l
+
+# Emacs
+alias em = emacsclient -t -a ''
+
+# Git
+alias gst = git status
+alias ga = git add
+alias gb = git branch
+alias gl = git log --oneline --graph --all
+alias gco = git checkout
+alias gcmsg = git commit -m
+alias gfp = git pull
+alias ggp = git push
+
+# Terraform and AWS
+alias tf = terraform
+alias awsid = aws sts get-caller-identity
+
+# Search my command history
+def hgrep [term: string] {
+    history | where command =~ $term
+}
+#+end_src
+
+* Becoming my login experience
+Three ways, from gentlest to firmest. I choose; none is applied for me.
+
+1. *Type =nu=.* Bash stays my shell; I start Nushell when I want it. Zero risk.
+2. *Guarded =exec nu= in =~/.bashrc=.* Bash is still the login shell (so
+   scripts and tools that expect bash keep working), and every interactive
+   terminal drops into Nushell. The guard keeps Emacs, IDE terminals and
+   scripts in bash. Type =bash= inside Nushell to get a bash shell that
+   stays bash. Add near the end of =~/.bashrc=:
+
+   #+begin_example
+   if [[ $- == *i* && -z "$NU_VERSION" && -z "$INSIDE_EMACS" && -z "$NO_NU" ]] \
+      && command -v nu >/dev/null; then exec nu; fi
+   #+end_example
+
+   Escape hatch if Nushell ever breaks: =NO_NU=1 bash=, then fix the config.
+3. *=chsh=.* Needs Nushell's path listed in =/etc/shells= (needs =sudo=) and a
+   path that never changes, such as Homebrew's =/opt/homebrew/bin/nu=. mise
+   paths change with every version, so they are a poor login shell. This is a
+   managed laptop, so it may be blocked. I would try 1 and 2 first.
+
+I recommend 1 for a week, then 2.

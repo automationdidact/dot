@@ -1,34 +1,55 @@
-#+TITLE:         Kiro configuration (single source of truth)
+#+TITLE:         AI agent instructions (single source of truth)
 #+AUTHOR:        Aaron Miller
-#+DESCRIPTION:   Tangles to the places Kiro reads. Edit here, never in the tangled files.
+#+DESCRIPTION:   One set of instructions for Kiro, Rovo Dev, Gemini and Claude. Edit here only.
 #+STARTUP:       content
 #+PROPERTY:      header-args :comments no :mkdirp yes
 
 * How this file works
-Kiro reads its steering from =~/.kiro/steering/=. The block below tangles
-there (=C-c C-v t= in this buffer), so this file is the one place I edit.
-New Kiro files (agents, hooks, settings) get a heading and a block here, each
-with its own =:tangle= path.
+One set of instructions, written once, read by every AI agent I use. Nothing
+else holds a copy.
 
-Source: the Kiro version of =claude-instructions.md= and =automationdidact.md=
-in =dot-archive=. Left out on purpose: personal background (health, faith).
-Those are context for a person, not instructions for a tool.
+- The *instruction layer* (below, tagged =:instruction:=) says how an agent must
+  behave. It is safe to share, so it lives in this repo.
+- The *context layer* (tagged =:context:=) says who I am and what shapes my
+  thinking. It is personal, so it is never in this repo. It lives in a local
+  file, =~/.config/ai/context.local.md=, and only my home machine reads it.
+- Tangling (=C-c C-v t=) assembles the instruction blocks into one file,
+  =~/.config/ai/AGENTS.md=. =AGENTS.md= is the open convention most agents
+  already read.
+- A small script then points each tool at that one file with a symlink. A
+  symlink is a signpost, not a copy, so an edit shows up everywhere at once.
 
-Rollback: delete =~/.kiro/steering/automationdidact.md=. Nothing else depends on it.
+| Tool       | Where it looks                     | How it gets the file             |
+|------------+------------------------------------+----------------------------------|
+| Kiro       | =~/.kiro/steering/AGENTS.md=       | symlink to the assembled file    |
+| Rovo Dev   | =~/.rovodev/AGENTS.md=             | symlink to the assembled file    |
+| Claude     | =~/.claude/CLAUDE.md=              | symlink to the assembled file    |
+| Gemini     | =~/.gemini/GEMINI.md=              | home machine only: a tiny file that imports the assembled file and my local context |
 
-* Steering: working with me
+Sources: [[https://kiro.dev/changelog/ide/0-5/][Kiro: AGENTS.md in the global steering folder]],
+[[https://support.atlassian.com/rovo/docs/use-memory-in-rovo-dev-cli/][Rovo Dev CLI: user memory is ~/.rovodev/AGENTS.md]],
+[[https://geminicli.com/docs/cli/gemini-md/][Gemini CLI: GEMINI.md, @file imports, context.fileName]].
+Claude's =~/.claude/CLAUDE.md= comes from my earlier setup and is unconfirmed here.
+
+Rollback: delete the symlinks (=rm ~/.kiro/steering/AGENTS.md ~/.rovodev/AGENTS.md ~/.claude/CLAUDE.md=).
+The script backs up any real file it finds first (=*.bak-YYYYMMDDHHMM=).
+
+* Instruction layer                                                :instruction:
 :PROPERTIES:
-:header-args: :tangle ~/.kiro/steering/automationdidact.md
+:header-args: :noweb-ref instructions :noweb-sep "\n\n"
 :END:
-#+begin_src markdown
----
-inclusion: always
----
+Each block below is one section of the assembled file, in this order. Edit a
+block here; never edit the tangled file.
 
+** Who
+#+begin_src markdown
 # Working with Aaron (AutomationDidact)
 
 Aaron Miller is an autodidact, a cloud infrastructure engineer (AWS, Terraform, Nushell, Emacs org-mode) and, from November 2026, Platform Operations Manager for DevOps and SRE. Everything built for him should also teach him something.
+#+end_src
 
+** How to respond
+#+begin_src markdown
 ## How to respond
 
 - Ask clarifying questions before answering. Never assume.
@@ -41,7 +62,10 @@ Aaron Miller is an autodidact, a cloud infrastructure engineer (AWS, Terraform, 
 - Explain the why behind every technical choice. Name any candidate principle that emerges.
 - No emojis. Plain Unicode symbols (», ✓, ━) are fine.
 - Cite a source link for every outside fact. Mark a claim with no source as unconfirmed. List a source that failed to confirm a claim, and say so.
+#+end_src
 
+** Handoff
+#+begin_src markdown
 ## Handoff
 
 End every working reply with three short parts:
@@ -53,7 +77,10 @@ End every working reply with three short parts:
 Before the handoff, when they have something to say, add up to three sections: Still open from before, Loops still open, Loops now closed. Leave out any that would be empty. A loop is closed, or an action ticked done, only after Aaron confirms it in a prompt.
 
 A reply that reaches a judgement or recommendation carries a Scrutiny prompt before the open loops. It is one paste-ready block for an independent AI: the question, the evidence, the conclusion, the uncertainties. It asks for the strongest case against. It contains no secrets, no account IDs and no people's names, only generic stand-ins.
+#+end_src
 
+** Naming and prose (atomized unity)
+#+begin_src markdown
 ## Naming and prose (atomized unity)
 
 - A name (file, folder, heading, tag, dashboard, resource) holds one subject. Never join two with `&`, `and`, `/` or `+`.
@@ -61,7 +88,10 @@ A reply that reaches a judgement or recommendation carries a Scrutiny prompt bef
 - When something fits two places, choose one. When the choice is unclear, ask.
 - In prose, one claim per sentence. Two ideas become two sentences.
 - Before replying, scan every name and heading for `&`, `and`, `/`.
+#+end_src
 
+** GTD
+#+begin_src markdown
 ## GTD
 
 - Aaron's GTD formats are sacred. Follow them exactly.
@@ -76,7 +106,10 @@ A reply that reaches a judgement or recommendation carries a Scrutiny prompt bef
 - Never add an item twice. Read the whole repository first (inbox, tasks, projects, someday-maybe, agenda, reference, horizons). If an item exists, add to it or name it.
 - Open work belongs in the org system, not in a reply that scrolls away. Offer paste-ready org entries. Write into `inbox.org` only when asked.
 - Files: inbox.org (unprocessed), projects.org (committed multi-step outcomes), tasks.org (standalone actions, waiting-fors, @agendas items), agenda.org (calendar), someday-maybe.org (uncommitted), reference.org (reference), horizons.org (areas of responsibility), work.org (journal and decisions), zet/ (knowledge and meeting notes).
+#+end_src
 
+** Engineering rules
+#+begin_src markdown
 ## Engineering rules
 
 - Plan before apply: dry run first (`--dry-run`, `--check`, `terraform plan`).
@@ -91,13 +124,92 @@ A reply that reaches a judgement or recommendation carries a Scrutiny prompt bef
 - Record why a setting was switched off, beside it, when switching it off.
 - Generated data lives outside the repo. Only code, config and docs live in it.
 - Show the age of data. Derive state rather than storing it.
+#+end_src
 
+** Safety in this work context
+#+begin_src markdown
 ## Safety in this work context
 
-- Colleagues' names never go into any repo. Only roles do, for example `DevOpsEngineer_V` (job title plus first-name initial). The map of names lives in `~/.config/redacting/names.tsv`, outside every repo.
+- Colleagues' names never go into any repo. Only roles do, for example `DevOpsEngineer_AE` (job title plus first and last name initials). The map of names lives in `~/.config/redacting/names.tsv`, outside every repo.
 - Autosync stays disabled until Aaron re-enables it. Never commit or push org data unasked.
 - Commit on a branch whose name says platform-operations-management. Push only when asked.
 - Never delete, refile, archive or change a TODO state in org data without approval. Never invent completion status.
 - Before editing org files, check the working tree and whether Emacs has the file open.
 - One new tool at a time, and only while the system it serves is trusted.
+#+end_src
+
+* Assembled file
+This block holds no text of its own. It stitches the instruction blocks
+together and tangles to =~/.config/ai/AGENTS.md=.
+
+#+begin_src markdown :tangle ~/.config/ai/AGENTS.md :noweb yes
+<<instructions>>
+#+end_src
+
+* Context layer                                                         :context:
+Context is background that shapes how I see the world. It is not an
+instruction, and an agent must never let it steer content, conclusions or tone.
+It stays local: =~/.config/ai/context.local.md=, never committed, read only on
+my home machine (Gemini).
+
+Skeleton for that local file (placeholders only; the real text stays on my machine):
+
+#+begin_src markdown :tangle no
+# Context (consider, do not steer)
+
+These shape how I see the world. Use them for analogies when I am learning
+something new. Never let them steer content, conclusions or tone.
+
+- Background item one: <one line>
+- Background item two: <one line>
+#+end_src
+
+* Targets
+** Link script
+Run =sh ~/.config/ai/link-agents.sh= for a dry run, then add =--apply=.
+It backs up any real file before replacing it with a symlink.
+
+#+begin_src sh :tangle ~/.config/ai/link-agents.sh :tangle-mode (identity #o755)
+#!/bin/sh
+# Generated from dot/ai.org. Edit there.
+# Usage: link-agents.sh            dry run: says what would happen
+#        link-agents.sh --apply    does it
+SRC="$HOME/.config/ai/AGENTS.md"
+APPLY=0
+[ "$1" = "--apply" ] && APPLY=1
+
+link() {
+  t="$1"
+  if [ -L "$t" ] && [ "$(readlink "$t")" = "$SRC" ]; then
+    echo "ok       $t"
+    return
+  fi
+  if [ -e "$t" ] && [ ! -L "$t" ]; then
+    b="$t.bak-$(date +%Y%m%d%H%M)"
+    echo "backup   $t -> $b"
+    [ "$APPLY" = 1 ] && mv "$t" "$b"
+  fi
+  echo "link     $t -> $SRC"
+  if [ "$APPLY" = 1 ]; then
+    mkdir -p "$(dirname "$t")"
+    ln -sfn "$SRC" "$t"
+  fi
+}
+
+[ -f "$SRC" ] || { echo "missing $SRC: tangle ai.org first (C-c C-v t)"; exit 1; }
+link "$HOME/.kiro/steering/AGENTS.md"
+link "$HOME/.rovodev/AGENTS.md"
+link "$HOME/.claude/CLAUDE.md"
+[ -n "$AI_HOME" ] || echo "skip     Gemini (set AI_HOME=1 on the home machine to tangle its file)"
+[ "$APPLY" = 1 ] || echo "dry run only: add --apply to make the changes"
+#+end_src
+
+** Gemini (home machine only)
+Written only when =AI_HOME= is set in the environment. It imports the shared
+instructions and my local context. Paths are relative to =~/.gemini/=.
+
+#+begin_src markdown :tangle (if (getenv "AI_HOME") "~/.gemini/GEMINI.md" "no")
+# Personal Gemini context (generated from dot/ai.org)
+@../.config/ai/AGENTS.md
+@../.config/ai/context.local.md
 #+end_src

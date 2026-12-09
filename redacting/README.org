@@ -1,15 +1,57 @@
 #+TITLE: redacting
 
-Keeps colleagues' names out of git. Names live only in a local map outside every repo. In git, a person is a role: job title plus first-name initial (for example =DevOpsEngineer_A=).
+Keeps colleagues' names out of git. Names live only in a local map outside every repo. In git, a person is a role: job title plus first and last name initials (for example =DevOpsEngineer_AE=).
 
 * Set up
 1. =python3 redacting/redacting.py init= creates =~/.config/redacting/names.tsv= (mode 600). Never commit it.
-2. Fill it in: name, aliases, team, title (tab separated). A leading == makes a form case-sensitive.
+2. Fill it in: name, full name, aliases, team, title (tab separated). A leading == makes a form case-sensitive.
 3. =python3 redacting/redacting.py install ~/repos/gtd-professional= sets the filter and hooks locally. Add =--dry-run= first; add =--no-filter= for hooks only.
 4. Review =.gitattributes=, then =git add --renormalize .= so existing names are redacted on the next commit.
 
 * Commands
 =who=, =check=, =candidates [paths]=, =clean=, =smudge=, =install=, =init=.
+
+* What =install= does, step by step
+Run it on one repo, for example =gtd-professional=. It never touches your
+notes. It changes only how /git/ treats them, and every change is local.
+
+1. *Filter settings* (in that repo's =.git/config=, not committed): tells git
+   to run =redacting clean= whenever a file is staged, and =redacting smudge=
+   whenever a file is checked out. =required= means that if the map is
+   missing, git stops instead of committing real names.
+2. *Three hooks* (in =.git/hooks/=, not committed): =pre-commit= checks what
+   you staged, =commit-msg= checks the message, =pre-push= checks every
+   commit about to leave. Each is a two-line file marked =redacting-managed=.
+   It refuses to overwrite a hook that is not its own.
+3. *Two lines in =.gitattributes=* (this file /is/ committed; it holds no
+   names): =*.org filter=redacting= and =*.org_archive filter=redacting=.
+   They say which files go through the filter.
+
+What it does /not/ do: it does not edit your org files, rewrite history, push,
+commit or delete anything. Existing names already on GitHub stay there.
+
+** What you will see afterwards
+- Your working files keep real names. Emacs, the agenda and the person view
+  work as before.
+- After =git add --renormalize .=, the next commit shows names becoming roles.
+  That is the one big, expected diff. Check it with =git diff --cached=.
+- From then on, every commit stores roles. =git show HEAD:projects.org= proves it.
+- If a name slips past (a new colleague not in the map), the hook blocks the
+  commit and tells you the file, line and role to use.
+
+** Safe order
+1. Fill in the map (=redacting init=, then edit =names.tsv=).
+2. =redacting candidates ~/repos/gtd-professional= to find names you forgot.
+3. =redacting install --dry-run ~/repos/gtd-professional= (writes nothing).
+4. =redacting install ~/repos/gtd-professional=.
+5. =git add --renormalize .= then =git diff --cached= and read it.
+6. Commit on a =platform-operations-management= branch. Push only when you choose.
+
+** Undo
+=git config --remove-section filter.redacting=; delete the three hooks that
+contain =redacting-managed=; remove the two lines from =.gitattributes=; if you
+already committed roles, =git revert= that commit (your working files still
+hold the names).
 
 * Rollback
 =git config --unset-section filter.redacting=, delete the three hooks marked =redacting-managed= in =.git/hooks=, remove the two lines from =.gitattributes=.

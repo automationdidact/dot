@@ -2,7 +2,7 @@
 """redacting: keep colleagues' names out of git.
 
 Names live only in a local map (never in a repo). In git, a person appears as
-a role: job title plus first-name initial, e.g. DevOpsEngineer_V.
+a role: job title plus first and last name initials, e.g. DevOpsEngineer_VK.
 
   redacting init                 create the local map template
   redacting who                  show the map: team, title, role, name (local only)
@@ -12,7 +12,7 @@ a role: job title plus first-name initial, e.g. DevOpsEngineer_V.
   redacting install [repo]       set up the git filter and hooks in one repo
 
 Map: ~/.config/redacting/names.tsv ($REDACTING_MAP overrides). Tab-separated:
-  name  aliases(comma)  team  title  [role override]
+  name  full name  aliases(comma)  team  title  [role override]
 A leading = on a name or alias means case-sensitive (e.g. =Miles, not "miles").
 """
 import argparse
@@ -27,15 +27,16 @@ MARKER = "# redacting-managed"
 TEMPLATE = """\
 # redacting map: names stay in this file, outside every repo. Never commit it.
 # Tab-separated columns:
-#   name <TAB> aliases (comma separated) <TAB> team <TAB> title [<TAB> role override]
-# name    the short name you use day to day; roles turn back into it on checkout
-# aliases other forms: full name, nickname, possessive typos ("alices")
-# team    the bounded context: Platform, Engineering, QA, Product, Security ...
-# title   job title; the role is Title + first-name initial (DevOpsEngineer_A)
-# A leading = means case-sensitive (=Miles matches Miles, not the word miles).
+#   name <TAB> full name <TAB> aliases (comma separated) <TAB> team <TAB> title [<TAB> role override]
+# name       the short name you use day to day; roles turn back into it on checkout
+# full name  first and last name; the role takes both initials (Alice Example -> AE)
+# aliases    other forms: nickname, possessive typos ("alices")
+# team       the bounded context: Platform, Engineering, QA, Product, Security ...
+# title      job title; the role is Title + _ + initials (DevOpsEngineer_AE)
+# A leading = on a name or alias means case-sensitive (=Miles matches Miles, not the word miles).
 #
 # Fictional example (delete the # and replace):
-# Alice\tAlice Example,Ali\tPlatform\tDevOps Engineer
+# Alice\tAlice Example\tAli\tPlatform\tDevOps Engineer
 """
 
 
@@ -55,9 +56,11 @@ def _form(raw):
 
 
 class Person:
-    def __init__(self, name, aliases, team, title, role_override=""):
+    def __init__(self, name, full, aliases, team, title, role_override=""):
         self.name = name.strip().lstrip("=")
-        self.forms = [_form(name)] + [_form(a) for a in aliases.split(",") if a.strip()]
+        self.full = full.strip()
+        extra = [self.full] if self.full else []
+        self.forms = [_form(name)] + [_form(x) for x in extra + aliases.split(",") if x.strip()]
         self.team = team.strip()
         self.title = title.strip()
         self.role_override = role_override.strip()
@@ -69,19 +72,21 @@ def _camel(title):
 
 
 def assign_roles(people):
+    """Role = Title + _ + first initial + last initial. On a clash the later
+    person gets more letters of the first name (AE, then AlE, AliE ...)."""
     used = {}
     for p in people:
         if p.role_override:
             role = p.role_override
         else:
             base = _camel(p.title)
-            m = re.match(r"[A-Za-z]+", p.name)
-            if not base or not m:
-                raise MapError("cannot build a role for %r (needs a title and a letter name)" % p.name)
-            first = m.group(0)
+            words = re.findall(r"[A-Za-z]+", p.full)
+            if not base or len(words) < 2:
+                raise MapError("%r needs a title and a full name (first and last) for its role" % p.name)
+            first, last = words[0], words[-1]
             role = None
             for k in range(1, len(first) + 1):
-                cand = "%s_%s" % (base, first[:k].capitalize())
+                cand = "%s_%s%s" % (base, first[:k].capitalize(), last[0].upper())
                 if cand not in used:
                     role = cand
                     break
@@ -105,10 +110,10 @@ def load_people(path=None):
             if not line.strip() or line.lstrip().startswith("#"):
                 continue
             cols = [c.strip() for c in line.rstrip("\n").split("\t")]
-            if len(cols) < 4 or not cols[0] or not cols[3]:
-                raise MapError("%s:%d: need name, aliases, team, title (tab separated)" % (path, n))
-            cols += [""] * (5 - len(cols))
-            people.append(Person(*cols[:5]))
+            if len(cols) < 5 or not cols[0] or not cols[1] or not cols[4]:
+                raise MapError("%s:%d: need name, full name, aliases, team, title (tab separated)" % (path, n))
+            cols += [""] * (6 - len(cols))
+            people.append(Person(*cols[:6]))
     assign_roles(people)
     return people
 
