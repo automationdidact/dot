@@ -1,0 +1,15 @@
+# Which repos the background worker (autosync.nu) touches, and how. Opt-in:
+# a repo not listed here is never touched (no seal, no pull, no push, no log line),
+# so a team repo cloned tomorrow stays mine to push by hand.
+#   commit  my notes: commit what changed, then pull and push (notes are saved as I type)
+#   sync    code: pull and push only, never commit (half-written code is not a record)
+# A repo listed here but absent on this machine is simply skipped (same system, different data).
+# Rules as data: opting a repo in is a new line here, not a code change.
+{
+    repos: {
+        dot: sync
+        gtd-personal: commit
+        gtd-professional: commit
+    }
+    alert_offline_hours: 2    # tell me when changes have waited this long unsent
+}

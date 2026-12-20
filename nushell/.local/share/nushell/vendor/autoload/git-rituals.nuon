@@ -1,0 +1,15 @@
+# Which repos the git rituals (`sunrise`, `sunset`) may touch. Opt-in, like autosync.nuon:
+# a repo not listed here is refused before anything happens (no fetch, no pull,
+# no stage, no commit, no push), so a team repo is always mine to work by hand.
+# Repos are named by their folder (the top of the git work tree), not a path,
+# so the same list holds on every machine (same system, different data).
+# Rules as data: opting a repo in is a new line here, not a code change.
+# Left out on purpose:
+#   dot            code; autosync only syncs it, never commits half-written work
+#   terraform-aws  team repo; on 2026-10-27 sunset pushed 109 unfinished files to Bitbucket
+{
+    repos: [
+        gtd-personal
+        gtd-professional
+    ]
+}

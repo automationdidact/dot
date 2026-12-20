@@ -1,0 +1,12 @@
+# One autosync round: commit my notes, pull what is safe, push what is sealed.
+# Started every 5 minutes by autosync.timer. Lives in dot (stow package: systemd).
+[Unit]
+Description=autosync: keep my repos in step with GitHub (dot/task-automation/nushell/autosync.nu)
+
+[Service]
+Type=oneshot
+# The same PATH my shell uses, so nu (and git, notify-send) are found.
+Environment=PATH=%h/.local/bin:%h/.local/share/mise/shims:%h/.cargo/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/repos/dot/task-automation/nushell/autosync.nu run --brief
+Nice=10
+TimeoutStartSec=5min

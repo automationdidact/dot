@@ -57,9 +57,56 @@ such as proton-pass cli are using a =.local= path.
   export PATH="/home/aaron/.local/bin:$PATH"
 #+end_src
 
-This is specific to proton pass so I can use it as my SSH Key manager
-#+begin_src conf :noweb yes 
- SSH_AUTH_SOCK="$HOME/.ssh/proton-pass-agent.sock" ssh-add -l
+Proton Pass provides my SSH keys through its agent. The socket lives at
+=~$HOME/.ssh/proton-pass-agent.sock=, but the daemon behind it dies when
+the Proton Pass session expires. On every interactive shell start I make
+sure the socket is pointed at and, if the agent is gone, revive it.
+#+begin_src conf :noweb yes
+  export SSH_AUTH_SOCK="$HOME/.ssh/proton-pass-agent.sock"
+  if ! ssh-add -l >/dev/null 2>&1; then
+    pass-cli ssh-agent daemon start
+  fi
+#+end_src
+* Nushell
+:PROPERTIES:
+:header-args: :tangle ~/.config/nushell/dot.org-aliases.nu
+:END:
+Nushell is my interactive shell; bash stays the login shell, so aliases
+for day-to-day work belong here, not in =.bash_aliases=. I tangle to a
+separate file (=dot.org-aliases.nu=) so the rest of =config.nu= stays
+exactly as nushell installed it; =config.nu= sources it.
+
+The alias list mirrors the bash one so both shells feel the same.
+#+begin_src nu :noweb yes
+  alias .. = cd ..
+  alias c = clear
+  def hgrep [...terms: string] { history | where command =~ $"($terms | str join ' ')" }
+  alias aws? = aws sts get-caller-identity
+  alias tf = terraform
+  alias gst = git status
+  alias ggp = git push
+  alias gfp = git pull
+  alias ga = git add
+  alias gb = git branch
+  alias gl = git log
+  alias gcmsg = git commit -m
+  alias gco = git checkout
+  alias em = emacsclient -t -a ''
+#+end_src
+
+Put locally-installed tools on the path and activate mise, as in bash.
+#+begin_src nu :noweb yes
+  $env.PATH = ($env.PATH | prepend ($env.HOME | path join ".local" "bin"))
+  # mise: regenerate with `mise activate nu | save -f ~/.config/mise/activate.nu`
+  source ~/.config/mise/activate.nu
+#+end_src
+
+And revive the Proton Pass SSH agent if it died.
+#+begin_src nu :noweb yes
+  $env.SSH_AUTH_SOCK = ($env.HOME | path join ".ssh" "proton-pass-agent.sock")
+  if (do { ssh-add -l } | complete).exit_code != 0 {
+    pass-cli ssh-agent daemon start
+  }
 #+end_src
 * SSH Configuration
 :PROPERTIES:
@@ -78,6 +125,26 @@ This is specific to proton pass so I can use it as my SSH Key manager
       User automati
 #+end_src
 * Emacs
+:PROPERTIES:
+:header-args: :tangle ~/repos/dot/emacs/.emacs.d/init.el :mkdirp yes :comments no
+:END:
+
+My main editor and, beside nushell, one of my two primary tools. The
+configuration lives as one elisp file, tangled verbatim from the
+archive original; the section commentary lives in that file itself
+(sections: bootstrap, core, UI, git, org/GTD, languages, LSP, IDE).
+
+~/.emacs.d/init.el is a symlink into this repo (stow package =emacs=):
+#+begin_src conf :tangle no
+  stow -R -t ~/.emacs.d emacs
+#+end_src
+
+Platform-engineering note: the elisp below is maintained as plain
+text and re-imported whenever the archive copy changes; dot.org
+records where it comes from and how it lands, not every function.
+#+begin_src emacs-lisp :tangle no
+  ;; Full content: see emacs/.emacs.d/init.el (2556 lines, synced from dot-archive).
+#+end_src
 * Git
 #+caption: Source listing for ~/.gitconfig.
 #+begin_src conf   :tangle ~/.gitconfig   :noweb yes

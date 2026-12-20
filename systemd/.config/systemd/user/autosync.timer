@@ -1,0 +1,12 @@
+# Every 5 minutes by the wall clock, so a round also runs soon after the lid opens.
+# Start it once per machine: autosync.nu install
+[Unit]
+Description=autosync every 5 minutes
+
+[Timer]
+OnCalendar=*:0/5
+Persistent=true
+RandomizedDelaySec=20
+
+[Install]
+WantedBy=timers.target
