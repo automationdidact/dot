@@ -1,5 +1,5 @@
 # sync.nu — one command to bring every repo, and this machine's config, up to date
-# (Stow: nushell vendor/autoload; uses places.nu and dot.nu)
+# (Stow: nushell vendor/autoload; uses places.nu and autodot.nu)
 #
 #   sync             check every repo, pull what is safe, push what is safe,
 #                    then relink dot if a pull changed this machine's packages
@@ -64,7 +64,7 @@ def sync [
     } else {
         let r = dot-role
         if not $r.ok {
-            [$"dot: ($r.problem). Run: dot init, then dot stow \(the pulled changes are not linked yet\)"]
+            [$"autodot: ($r.problem). Run: autodot init, then autodot stow \(the pulled changes are not linked yet\)"]
         } else {
             let touched = $dot_changes
                 | each {|f| $f | split row '/' | first }
@@ -73,7 +73,7 @@ def sync [
             if ($touched | is-empty) {
                 []
             } else {
-                dot stow
+                autodot stow
                 $SYNC_NOTES | where {|n| $n.package in $touched } | get note
             }
         }

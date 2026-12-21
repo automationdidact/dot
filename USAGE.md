@@ -53,7 +53,7 @@ In `vendor/autoload/places.nu`. Every git repo directly under `~/repos` is a pla
 | `repos show <repo>` | From any folder: what is uncommitted, and which commits and files are waiting to push and to pull. `--diff` (`-d`) prints the changed lines |
 | `repos pull [repo]` | Pull every repo (or one), fast-forward only (never a merge), with the result for each |
 | `repos push [repo]` | Push every repo (or one) where `repos check` says it is safe; the others say why not. A notes repo (`commit` in `autosync.nuon`) with uncommitted changes gets an autosync round first, so its notes are sealed before the push |
-| `sync [repo]` | The round: check → pull what is safe → push what is safe → if dot changed this machine's packages, relink them (`dot stow`) and say what needs a restart. Never commits, never merges. `sync --restart` also restarts this shell when Nushell config changed. Lives in `sync.nu`; what to say after a pull is the `SYNC_NOTES` table at its top |
+| `sync [repo]` | The round: check → pull what is safe → push what is safe → if dot changed this machine's packages, relink them (`autodot stow`) and say what needs a restart. Never commits, never merges. `sync --restart` also restarts this shell when Nushell config changed. Lives in `sync.nu`; what to say after a pull is the `SYNC_NOTES` table at its top |
 
 A new place is a new line in `places.nuon`, not new code.
 
@@ -64,7 +64,7 @@ Uncommitted ≠ to push: **uncommitted** is a letter on my desk, **to push** is 
 
 | Command | What |
 |---|---|
-| `autosync.nu install` | Once per machine (after `dot stow`, and again after pulling this change): start the 5-minute timer, then prove it is **enabled** (comes back after every login) and **active** (running now); it stops with an error if either is missing. `--dry-run` shows the two `systemctl` commands. Without systemd (WSL2), it says so and Emacs keeps the rounds instead |
+| `autosync.nu install` | Once per machine (after `autodot stow`, and again after pulling this change): start the 5-minute timer, then prove it is **enabled** (comes back after every login) and **active** (running now); it stops with an error if either is missing. `--dry-run` shows the two `systemctl` commands. Without systemd (WSL2), it says so and Emacs keeps the rounds instead |
 | `autosync.nu status` | Each opted-in repo's mode (`commit`, `sync`), last result (`ok`, `offline`, `needs you`), why, how long ago; when the last round ran; whether the timer is on (on means enabled plus active; anything else prints `OFF` with both values); which repos under `~/repos` it leaves alone |
 | `autosync.nu run [repo]` | One round now. `--dry-run` says what it would do; `--pull-only` only brings changes in |
 | `autosync.nu log` | What it has done, newest last (`--last 50`). Its record is `~/.local/state/autosync/events.jsonl` |
@@ -101,18 +101,18 @@ Inside Zellij, programs such as `em -nw` or `less` no longer receive `PageUp`/`P
 ### The prompt (Starship)
 Config: `config/.config/starship/starship.toml`; `env.nu` points `STARSHIP_CONFIG` at it. Every prompt starts with the time it appeared (`12:38:19`), so scrolling back shows when each command ran; `took 4s` shows how long the previous one took. Check what Starship reads: `starship print-config`.
 
-### Stowing (linking dot into my home folder): `dot init`, `dot status`, `dot stow`
-In `vendor/autoload/dot.nu`. Each machine says once what it is, and the packages for each kind of machine are data in `stow-profiles.nuon` at the root of dot (`work`, `personal`). Like `terraform init`: until a machine has a role, every new shell says `dot: this machine is not initialised. Run: dot init`.
+### Stowing (linking dot into my home folder): `autodot init`, `autodot status`, `autodot stow`
+In `vendor/autoload/autodot.nu` — named autodot after automationdidact, and to leave plain `dot` free for graphviz. Each machine says once what it is, and the packages for each kind of machine are data in `stow-profiles.nuon` at the root of dot (`work`, `personal`). Like `terraform init`: until a machine has a role, every new shell says `autodot: this machine is not initialised. Run: autodot init`.
 
 | Command | What |
 |---|---|
-| `dot init` | Pick this machine's role from a list (or `dot init work`). Writes one word to `~/.config/dot/role`. Safe to run again: it shows the current role and asks before changing it |
-| `dot status` | The role, each of its packages with `linked`, `not linked` or `conflict`, and any package in dot that no profile uses |
-| `dot stow` | Relink this role's packages from any folder (`stow --dir ~/repos/dot --target ~ --restow …`). Stow checks everything first, so a conflict stops it before anything changes. `dot stow -n` is the dry run |
+| `autodot init` | Pick this machine's role from a list (or `autodot init work`). Writes one word to `~/.config/dot/role`. Safe to run again: it shows the current role and asks before changing it |
+| `autodot status` | The role, each of its packages with `linked`, `not linked` or `conflict`, and any package in dot that no profile uses |
+| `autodot stow` | Relink this role's packages from any folder (`stow --dir ~/repos/dot --target ~ --restow …`). Stow checks everything first, so a conflict stops it before anything changes. `autodot stow -n` is the dry run |
 
 Git identity is stowed by role: package `git` (shared `~/.gitconfig`, plus `~/.gitconfig-personal` for my own repos on github.com/automationdidact), then `git-work` or `git-personal` for the default identity (`~/.gitconfig-identity`). Check any repo with `git config user.email`.
 
-A new machine: clone dot, `stow nushell` once by hand from `~/repos/dot`, open a new shell, `dot init`, `dot stow`.
+A new machine: clone dot, `stow nushell` once by hand from `~/repos/dot`, open a new shell, `autodot init`, `autodot stow`.
 
 By hand, from `~/repos/dot`: `stow -R -t ~ bash emacs nushell` (any packages). If Stow reports a conflict or "Absolute/relative mismatch", look first: `ls -l ~/.bashrc ~/.bash_profile ~/.emacs.d/init.el | select name type target`. Remove only entries whose type is `symlink` (that deletes the link, not the file it points to), then stow again. A real file (type `file`) is mine to look at before deleting.
 
