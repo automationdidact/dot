@@ -1,0 +1,9 @@
+# Which stow packages each kind of machine links. Data, not code:
+# add a machine role or change its packages by editing this file.
+#   dot init <role>   say what this machine is
+#   dot stow          link its packages
+# systemd is Linux-only (no systemd on macOS), so the work profile omits it.
+{
+    personal: [emacs nushell systemd]
+    work: [emacs nushell]
+}
