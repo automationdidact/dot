@@ -96,7 +96,7 @@
                  (unless (member tag gtd-check-contexts)
                    (push (gtd-check--found dir 'illegal-context
                                            buffer-file-name (line-beginning-position) nil)
-                         found))))
+                         found)))))
             (t
              ;; Every other top-level org file: a TODO heading is illegal.
              ;; TODO is a staging state of the in-baskets only. The in-baskets
@@ -110,7 +110,7 @@
                  (unless (member "routine" (org-get-tags))
                    (push (gtd-check--found dir 'todo-outside-inbox
                                            buffer-file-name (line-beginning-position) nil)
-                         found)))))))))
+                         found))))))))))
     ;; project-without-next: each active project in projects.org must have a
     ;; NEXT in tasks.org whose :PROJECT: names it.
     (let ((projects-file (expand-file-name "projects.org" dir))
@@ -140,15 +140,16 @@
 
 (defun gtd-check-summary (found)
   "FOUND items grouped per rule, as ((rule . count) ...), in rule order."
-  (let ((summary nil))
+  (let (summary)
     (dolist (f found)
       (let* ((rule (plist-get f :rule))
              (cell (assq rule summary)))
         (if cell (setcdr cell (1+ (cdr cell)))
           (push (cons rule 1) summary))))
-    (mapcar (lambda (pair)
-              (assq pair summary))
-            (delq nil (mapcar #'car (reverse summary))))))
+    (nreverse summary)))
+
+(defvar gtd-check-directories-function nil
+  "Function returning the org directories to check; nil means org-directory.")
 
 ;;;###autoload
 (defun gtd-check ()
