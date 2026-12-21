@@ -48,6 +48,12 @@ def "nu-complete dot roles" [] {
     dot-profiles | columns
 }
 
+# The parent command: without it, nushell never registers the 'dot' name,
+# so 'dot init' / 'dot status' / 'dot stow' are unreachable.
+def dot []: nothing -> nothing {
+    print 'usage: dot init | dot status | dot stow [--dry-run]'
+}
+
 # Say what this machine is. Safe to re-run: it shows the current role and asks before changing it.
 @example "Choose from a list" {dot init}
 @example "Say it directly" {dot init work}
