@@ -16,9 +16,9 @@ Deeper detail lives with each project: `projects/<project>/CLAUDE.md` and `CHANG
 | End of day | `sunset ~/repos/gtd-professional`  | Commits and pushes to GitHub. `sunset --dry-run` first shows what would be pulled and committed.                                                                     |
 
 ### `sunrise [repo]` and `sunset [repo]`
-Live in `nushell/.local/share/nushell/vendor/autoload/git-rituals.nu`, so they exist in every shell once the `nushell` package is stowed. Aliases: `snrs`, `snst`.
+Live in `nushell/.local/share/nushell/vendor/autoload/git-routines.nu`, so they exist in every shell once the `nushell` package is stowed. Aliases: `snrs`, `snst`.
 
-- **Opt-in:** `sunrise` and `sunset` only work in repos named in `git-rituals.nuon` (beside `git-rituals.nu`): today `gtd-personal`, `gtd-professional`. Anywhere else they refuse before they fetch or pull, so team repos such as `terraform-aws` are always pulled and pushed by hand. Opting a repo in is one new line in that file.
+- **Opt-in:** `sunrise` and `sunset` only work in repos named in `git-routines.nuon` (beside `git-routines.nu`): today `gtd-personal`, `gtd-professional`. Anywhere else they refuse before they fetch or pull, so team repos such as `terraform-aws` are always pulled and pushed by hand. Opting a repo in is one new line in that file.
 - `sunrise` steps: opt-in check → pull (`--ff-only`: forwards or stop, never a merge commit) → list uncommitted changes.
 - `sunset` steps: opt-in check → fetch → stop if the remote has changed *and* I have local changes → stage → commit (`sunset: <date time>`) → push → mirror.
 - `sunset -m "message"` uses my own commit message.
@@ -184,8 +184,8 @@ The `C-c a` menu shows each view's name only (`org-agenda-menu-show-matcher` off
 | `C-c a P` | Projects, Allen's Projects screen (p. 7): the list on the left, the chosen project on the right, the cursor staying in the list. `n`/`p` move through them and show each one, narrowed to itself. On a frame narrower than 140 columns (`my/org-agenda-browse-min-columns`) the list keeps a short strip at the top and the project fills the rest. `RET` opens it in its file; `F` turns the side view off and on |
 | `C-c a i` | In-basket: every unprocessed item in `inbox.org` and `inbox-mobile.org`, for processing |
 | `C-c a c` | Next actions by context (Allen's lists) + Waiting For + No context yet. An action scheduled for a later day stays off until that day (it is the calendar's). Quiet rows: only each item's own words (the header names the context, so no file name, keyword or tags) |
-| `C-c a A` | Every Agendas list at a glance, one block per person, team or meeting (`» Agenda: CloudTeam`), quiet rows: topics only. Before a meeting: glance here, then `C-c a p` |
-| `C-c a p` | One person, team or meeting (TAB completes the name), in two blocks: `» Omar: to raise`, then `» Omar: waiting for`. Quiet rows |
+| `C-c a A` | Every Agendas list at a glance, one block per person, team or meeting (`» Agenda: Infrastructure Team`), quiet rows: topics only. Before a meeting: glance here, then `C-c a p` |
+| `C-c a p` | One person, team or meeting (TAB completes the name), in two blocks: `» Line Manager: to raise`, then `» Line Manager: waiting for`. Quiet rows |
 | `C-c a d` | Achievements: what I've finished, in the last week, month, year or all time. Projects finished, then actions done, newest first, each with its day (`26 Oct`), archives included. Topics raised from Agendas are left out: they are conversations, not outcomes |
 | `C-c a a` | Org's own week view (built in) |
 
@@ -257,7 +257,7 @@ The `C-c a` menu shows each view's name only (`org-agenda-menu-show-matcher` off
 
 **Files every space needs** (the config is the same everywhere): `inbox.org`, `tasks.org`, `projects.org`, `agenda.org` (with a `Future` heading), `reference.org`, `someday-maybe.org`, plus the folder `zet/` (made by the first `C-c c z`). Finished items live in the `*.org_archive` beside each file, written by org, never by hand.
 
-**Contexts** (David Allen's book list): `@calls`, `@computer`, `@office`, `@agendas`, `@read`, `@errands`, `@home`. Waiting For is the `WAITING` keyword. A person, team, recurring meeting or outside party is one Capitalised tag (`Omar`, `LineManager`, `CloudTeam`, `AWSSupport`): Allen's Agendas lists are for "people and meetings". I prune a context only after three unused weeks (the weekly review has a line for it).
+**Contexts** (David Allen's book list): `@calls`, `@computer`, `@office`, `@agendas`, `@read`, `@errands`, `@home`. Waiting For is the `WAITING` keyword. A person, team, recurring meeting or outside party is one Capitalised tag naming the **role**, never the person (`Line Manager` becomes `LineManager`, `Infrastructure Team`, `Cloud Vendor`): Allen's Agendas lists are for "people and meetings". Role names age better than names: the tag survives a change of person. I prune a context only after three unused weeks (the weekly review has a line for it).
 
 **Weekly review (work):** a repeating heading in `agenda.org` → Recurrent, Friday 14:00, in the order of Allen's Weekly De-briefing. Marking it DONE moves it on a week and unticks every box (`:RESET_CHECK_BOXES: t`). One step of every review: `M-x my/gtd-archive-done` moves each finished top-level heading (an action, or a project with its whole plan) into the archive beside it. Once only: `M-x my/gtd-retire-done-file` moves `done.org`'s headings into `tasks.org_archive`, then offers to delete `done.org`.
 

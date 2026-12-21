@@ -155,13 +155,14 @@
 (global-set-key (kbd "M-<up>")   #'my/move-line-up)
 (global-set-key (kbd "M-<down>") #'my/move-line-down)
 
-;; Make yt-dlp transcripts open in read only mode
-(defun ad/transcripts-read-only ()
-  "Open generated transcript data read-only: look, don't touch."
+;; Files under ~/Downloads/<folder>/ open read-only: look, don't touch.
+;; (General guard for generated data directories; adjust the path to taste.)
+(defun ad/generated-read-only ()
+  "Open files under generated-data directories read-only."
   (when (and buffer-file-name
              (string-match-p "/Downloads/transcripts/" buffer-file-name))
     (read-only-mode 1)))
-(add-hook 'find-file-hook #'ad/transcripts-read-only)
+(add-hook 'find-file-hook #'ad/generated-read-only)
 
 ;; ── Config root ───────────────────────────────────────────────
 
@@ -335,8 +336,14 @@ Says nothing unless something needs me."
 ;;;
 ;;; Expected files:
 ;;;   inbox.org         Capture target -- everything lands here first
-;;;   projects.org      Multi-step outcomes (Info / Notes / Tasks [/])
-;;;   tasks.org         NEXT and WAITING standalone actions
+;;;   projects.org      The Projects list: one level-1 heading per active
+;;;                     project, purpose and successful outcome beneath;
+;;;                     notes and planning detail as plain text. The project's
+;;;                     ONE next action lives in tasks.org, not here.
+;;;                     (Rob Wheeler's "one note for projects"; the GTD
+;;;                     Installation Guide, Step 10-11, p. 15-16.)
+;;;   tasks.org         ALL next actions by context tag, plus WAITING.
+;;;                     One NEXT per project.
 ;;;   agenda.org        Scheduled / calendar items
 ;;;   someday-maybe.org Incubated ideas
 ;;;   reference.org     Reference, A to Z: one top-level heading per topic (no TODO state)
@@ -427,6 +434,23 @@ calendar.org is left out: calendar-sync rebuilds it from Outlook."
   (if (and (eq my/org-view 'all) (cdr (my/org-present-spaces)))
       (mapcar #'cdr (my/org-present-spaces))
     (list my/org-root)))
+
+(defvar my/org-agenda-hidden-files '("inbox.org" "inbox-mobile.org")
+  "Top-level org files the dashboard never reads: the in-baskets.
+Their items are to be processed, not to act on; C-c a i lists them.
+calendar.org stays (scheduled items must show). Subdirectories
+(archive/, reference/, zet/) are never scanned at all.")
+
+(defun my/org-agenda-real-files ()
+  "The org files the dashboard reads: top level of each shown space,
+in-baskets and subdirectories left out."
+  (mapcan (lambda (dir)
+            (seq-remove
+             (lambda (f)
+               (or (file-directory-p f)
+                   (member (file-name-nondirectory f) my/org-agenda-hidden-files)))
+             (directory-files dir t "\\.org\\'")))
+          (my/org-agenda-directories)))
 
 (defun my/org-views ()
   "The views this machine offers: `home', and `all' when there are two spaces."
@@ -576,9 +600,14 @@ calendar.org is left out: calendar-sync rebuilds it from Outlook."
 ;; (custom.el, a .dir-locals.el, an old daemon) can't hide my lists.
 (defun my/org-agenda-files-from-view (&rest _)
   (let ((dirs (my/org-agenda-directories)))
-    (set-default 'org-agenda-files dirs)          ; what the agenda buffer reads
+    ;; Explicit top-level files, never whole directories: org would scan a
+    ;; directory recursively and drag in archive/, reference/ and zet/.
+    ;; The in-baskets are excluded too: their items are "needs to be
+    ;; processed", counted by the in-basket flag and listed by C-c a i,
+    ;; never mixed into the lists.
+    (set-default 'org-agenda-files (my/org-agenda-real-files))
     (when (local-variable-p 'org-agenda-files)    ; and any buffer's own copy
-      (setq org-agenda-files dirs))))
+      (setq org-agenda-files (my/org-agenda-real-files)))))
 (advice-add 'org-agenda :before #'my/org-agenda-files-from-view)
 
 (defun my/org-where ()
@@ -719,7 +748,7 @@ With PULL-ONLY (or a prefix argument), only bring changes in."
   :ensure nil
   :custom
   (org-directory                      my/org-root)
-  (org-agenda-files                   (my/org-agenda-directories))
+  (org-agenda-files                   (my/org-agenda-real-files))
   ;; Hide every tag in the agenda except contexts (@…), so I can see them.
   (org-agenda-hide-tags-regexp        "^[^@]")
   ;; Contexts: David Allen's own list (Getting Things Done), as written.
@@ -740,21 +769,23 @@ With PULL-ONLY (or a prefix argument), only bring changes in."
      ("meeting"   . ?m)
      ("event"     . ?v)
      ("deadline"  . ?l)))
-  ;; A project (top-level heading in projects.org) is stuck when it has no
-  ;; NEXT action. Allen's flag: "You have __ projects with no next action".
+  ;; A project (top-level heading in projects.org) is stuck when its one
+  ;; next action (in tasks.org, :PROJECT: property naming it) is missing.
+  ;; Allen's flag: "You have __ projects with no next action".
   ;; Finished (DONE) projects are never stuck.
   (org-stuck-projects '("LEVEL=1/-DONE" ("NEXT") nil ""))
-  ;; Refile targets are active projects in projects.org of the item's space.
-  ;; Tasks land directly in the project's ** Tasks section at level 3.
-  (org-refile-targets                 '((my/org-refile-projects-file :regexp . "^\\*\\* Tasks")))
+  ;; Refile: actions go to tasks.org (the Next Actions lists); projects,
+  ;; when clarify expands one, go to projects.org at level 1. Support
+  ;; material keeps living under its project's own heading by hand.
+  (org-refile-targets                 '((my/org-refile-projects-file :regexp . "^\\*\\* Tasks")
+                                        (my/org-tasks-file :level . 1)))
   (org-refile-target-verify-function  #'my/org-refile-target-verify)
   (org-refile-use-outline-path        t)
   (org-outline-path-complete-in-steps nil)
   (org-log-done                       'time)
-  ;; A project's [%] counts every task in its subtree, not only its direct
-  ;; children: in my format the tasks sit under ** Tasks, so a level-1
-  ;; cookie counting only Info, Notes and Tasks would stay at 0%.
-  (org-hierarchical-todo-statistics   nil)
+  ;; In the flat format projects carry no [%] cookies and no todo
+  ;; statistics; checkbox lists under a project are plain text.
+  (org-hierarchical-todo-statistics   t)
   (org-agenda-inhibit-startup         nil)
   (org-todo-keywords
    ;; David Allen's states only. No DOING (an action is done or not; a
@@ -831,7 +862,7 @@ With PULL-ONLY (or a prefix argument), only bring changes in."
 
           ("p" "Project (lands in inbox for clarify)"
            entry (file ,(my/org-file "inbox.org"))
-           "* %? [%]\n/Captured/ %U\n\n** Info\n\n** Notes\n\n** Tasks [/]\n"
+           "* %?\n/Captured/ %U\n"
            :empty-lines 1)
 
           ;; Work log: one line of what I'm doing (and why, if I say),
@@ -878,26 +909,38 @@ With PULL-ONLY (or a prefix argument), only bring changes in."
 
   ;; ── Refile helpers ────────────────────────────────────────
   (defun my/org-refile-target-verify ()
-    "Keep only ** Tasks under active (non-DONE) level-1 projects."
-    (save-excursion
-      (and (= (org-current-level) 2)
-           (string-prefix-p "Tasks" (org-get-heading t t t t))
-           (org-up-heading-safe)
-           (= (org-current-level) 1)
-           (not (org-entry-is-done-p)))))
+    "Keep only level-1 headings in tasks.org, and active projects."
+    (let ((file (buffer-file-name)))
+      (or (and (= (org-current-level) 1)
+               (or (not file) (string-suffix-p "tasks.org" file)))
+          (and (= (org-current-level) 1)
+               file
+               (string-suffix-p "projects.org" file)
+               (not (org-entry-is-done-p))))))
 
   (defun my/org-refile-projects-file ()
-    "The projects.org file in the space holding the item being refiled."
+    "The projects.org and tasks.org files in the space holding the item
+being refiled, as two targets."
     (let* ((marker (or (and (bound-and-true-p org-refile-marker)
                             org-refile-marker)
                        (and (eq major-mode 'org-agenda-mode)
                             (org-get-at-bol 'org-marker))
                        (point-marker)))
-           (dir (my/gtd-space-dir marker))
-           (file (expand-file-name "projects.org" dir)))
-      (if (file-exists-p file)
-          (list file)
-        (list (my/org-file "projects.org")))))
+           (dir (my/gtd-space-dir marker)))
+      (append
+       (let ((file (expand-file-name "projects.org" dir)))
+         (if (file-exists-p file) (list file) (list (my/org-file "projects.org"))))
+       (let ((file (expand-file-name "tasks.org" dir)))
+         (if (file-exists-p file) (list file) (list (my/org-file "tasks.org")))))))
+
+  (defun my/org-tasks-file ()
+    "The tasks.org file in the space holding the item being refiled."
+    (list (expand-file-name
+           "tasks.org"
+           (my/gtd-space-dir
+            (or (and (bound-and-true-p org-refile-marker) org-refile-marker)
+                (and (eq major-mode 'org-agenda-mode) (org-get-at-bol 'org-marker))
+                (point-marker))))))
 
   (defun my/ensure-org-buffers ()
     "Visit all agenda files so refile targets are fully populated."
@@ -1775,21 +1818,9 @@ context it needs. One key from my contexts; SPC leaves it for later
                (cons ?\s (mapcar #'cdr ctx)))))
     (car (rassq key ctx))))
 
-;; Clarify's project branch offers these as the first NEXT action.
-(defun my/gtd-candidate-todos (tasks-pos level)
-  "TODO headings at LEVEL under the ** Tasks heading at TASKS-POS,
-as (TITLE . POSITION), in file order."
-  (save-excursion
-    (goto-char tasks-pos)
-    (org-back-to-heading t)
-    (let ((end (save-excursion (org-end-of-subtree t t)))
-          cands)
-      (while (re-search-forward org-heading-regexp end t)
-        (when (and (= (org-current-level) level)
-                   (string= (org-get-todo-state) "TODO"))
-          (push (cons (org-get-heading t t t t) (line-beginning-position)) cands)))
-      (nreverse cands))))
-
+;; (Candidate-TODOs helper removed: projects no longer hold nested TODOs.
+;; A captured action already under a project is promoted by hand or by
+;; my/gtd-move-action-to-project.)
 (defun my/gtd-get-projects (dir)
   "Active level-1 headings from DIR's projects.org, with progress cookies stripped."
   (let ((file (expand-file-name "projects.org" dir)) projects)
@@ -1806,31 +1837,51 @@ as (TITLE . POSITION), in file order."
                     projects))))))
     (nreverse projects)))
 
-(defun my/gtd-refile-to-project (marker project dir &optional state)
-  "Move item at MARKER into PROJECT's Tasks section (DIR's projects.org) with TODO STATE."
-  (let ((state (or state "TODO")))
-    (org-with-point-at marker
-      (org-back-to-heading t)
-      (org-todo state)
-      (let ((h (org-get-heading t t t t)))
-        (when (string-match " *\\[[0-9]*[%/][0-9]*\\] *" h)
-          (org-edit-headline (replace-regexp-in-string " *\\[[0-9]*[%/][0-9]*\\] *" "" h))))
-      (org-cut-subtree)
-      (save-buffer))
-    (with-current-buffer (find-file-noselect (expand-file-name "projects.org" dir))
-      (save-excursion
-        (goto-char (point-min))
-        (unless (re-search-forward
-                 (format "^\\* %s\\(?: *\\[[0-9/%%]*\\]\\)?" (regexp-quote project)) nil t)
-          (error "Project not found: %s" project))
-        (let ((project-end (save-excursion (org-end-of-subtree t))))
-          (unless (re-search-forward "^\\*\\* Tasks\\b" project-end t)
-            (error "No Tasks section in project: %s" project))
-          (org-end-of-subtree t)
-          (unless (bolp) (insert "\n"))
-          (org-paste-subtree 3)
-          (org-update-parent-todo-statistics)
-          (save-buffer))))))
+(defun my/gtd-move-action-to-project (marker project dir &optional state)
+  "Move the action at MARKER under PROJECT's heading in DIR's projects.org
+as plain text (its TODO keyword stripped). When PROJECT has no next action
+yet in tasks.org, the moved action becomes it: NEXT there with a :PROJECT:
+property naming the project."
+  (ignore state)                       ; kept for call compatibility
+  (org-with-point-at marker
+    (org-back-to-heading t)
+    (org-cut-subtree)
+    (save-buffer))
+  (with-current-buffer (find-file-noselect (expand-file-name "projects.org" dir))
+    (save-excursion
+      (goto-char (point-min))
+      (unless (re-search-forward
+               (format "^\\* %s\\s-*$" (regexp-quote project)) nil t)
+        (error "Project not found: %s" project))
+      (org-end-of-subtree t)
+      (unless (bolp) (insert "\n"))
+      (let ((beg (point)))
+        (org-paste-subtree 2)
+        (save-excursion
+          (goto-char beg)
+          (org-map-tree
+           (lambda ()
+             (when (org-get-todo-state)
+               (org-todo ""))))))
+      (save-buffer)))
+  (unless (my/gtd-project-has-next project dir)
+    (with-current-buffer (find-file-noselect (expand-file-name "tasks.org" dir))
+      (goto-char (point-max))
+      (unless (bolp) (insert "\n"))
+      (insert (format "* NEXT %s\n:PROPERTIES:\n:PROJECT: %s\n:END:\n/Captured/ from clarify\n\n"
+                      project project))
+      (save-buffer))))
+
+(defun my/gtd-project-has-next (project dir)
+  "Whether tasks.org in DIR has a NEXT with :PROJECT: PROJECT."
+  (with-current-buffer (find-file-noselect (expand-file-name "tasks.org" dir))
+    (save-excursion
+      (goto-char (point-min))
+      (catch 'found
+        (while (re-search-forward "^\\* NEXT\\b" nil t)
+          (when (string= (org-entry-get (point) "PROJECT" t) project)
+            (throw 'found t)))
+        nil))))
 
 (defun my/gtd-clarify ()
   "Process the current agenda item through the GTD decision tree."
@@ -1885,8 +1936,8 @@ as (TITLE . POSITION), in file order."
           (?n
            (if (y-or-n-p "Part of an existing project? ")
                (let ((sel (completing-read "Project: " (my/gtd-get-projects dir) nil t)))
-                 (my/gtd-refile-to-project marker sel dir "TODO")
-                 (message "Added as TODO to: %s" sel))
+                 (my/gtd-move-action-to-project marker sel dir "NEXT")
+                 (message "Moved under project: %s (it becomes the project's NEXT if none yet)" sel))
              (let ((ctx (my/gtd-ask-context)))
                (org-with-point-at marker
                  (org-todo "NEXT")
@@ -1896,11 +1947,11 @@ as (TITLE . POSITION), in file order."
                (message "Marked NEXT%s." (if ctx (concat " " ctx) ", no context yet")))))
 
           (?w
-           (let ((note (read-string "Waiting for (person / thing): ")))
+           (let ((note (read-string "Waiting for (person / thing): ")))             
              (if (y-or-n-p "Part of an existing project? ")
                  (let ((sel (completing-read "Project: " (my/gtd-get-projects dir) nil t)))
-                   (my/gtd-refile-to-project marker sel dir "WAITING")
-                   (message "WAITING in project: %s" sel))
+                   (my/gtd-move-action-to-project marker sel dir "WAITING")
+                   (message "WAITING in project's waiting line: %s" sel))
                (org-with-point-at marker
                  (org-todo "WAITING")
                  (org-entry-put nil "WAITING_FOR" note)
@@ -1918,66 +1969,40 @@ as (TITLE . POSITION), in file order."
            (message "Scheduled and moved to agenda."))
 
           (?p
-           ;; My project format. A heading that already has it only gets
-           ;; a first NEXT action; anything else gets Info, Notes, Tasks.
+           ;; The flat project format: a level-1 heading in projects.org
+           ;; (the Projects list) with purpose, successful outcome and
+           ;; notes beneath. Its ONE next action goes to tasks.org as
+           ;; NEXT with a :PROJECT: property naming it. Existing support
+           ;; material stays under the project heading by hand.
            (org-with-point-at marker
              (org-back-to-heading t)
              (org-todo "")          ; a project has no keyword: its list is its status
              (let* ((here    (point-marker))
-                    (heading (org-get-heading t t t t))
-                    (lvl     (org-current-level))
-                    (sub     (make-string (1+ lvl) ?*))
-                    (task    (make-string (+ 2 lvl) ?*))
-                    (end     (save-excursion (org-end-of-subtree t t)))
-                    (info    (save-excursion (re-search-forward (format "^%s Info\\b" (regexp-quote sub)) end t)))
-                    (notes   (save-excursion (re-search-forward (format "^%s Notes\\b" (regexp-quote sub)) end t)))
-                    (tasks   (save-excursion
-                               (re-search-forward (format "^%s Tasks\\b" (regexp-quote sub)) end t))))
-               (let ((clean (replace-regexp-in-string " *\\[[0-9]*[%/][0-9]*\\] *" "" heading)))
-                 (org-edit-headline (concat clean " [%]")))
-               (if tasks
-                   ;; Candidate TODOs already under ** Tasks (a gtd-capture
-                   ;; from Claude, or my own): promote one to NEXT, or type
-                   ;; a new action. Entering NEXT stamps :ACTIVATED: through
-                   ;; my/log-next-activation.
-                   (let* ((cands (my/gtd-candidate-todos tasks (length task)))
-                          (new   "(type a new action)")
-                          (pick  (if cands
-                                     (completing-read "First NEXT action: "
-                                                      (append (mapcar #'car cands) (list new))
-                                                      nil t)
-                                   new)))
-                     (if (string= pick new)
-                         (let ((first-next (read-string "First NEXT action: "))
-                               (ctx (my/gtd-ask-context)))
-                           (goto-char tasks)
-                           (org-end-of-subtree t t)
-                           (unless (bolp) (insert "\n"))
-                           (insert (format "%s NEXT %s%s\n:PROPERTIES:\n:ACTIVATED: %s\n:END:\n"
-                                           task first-next (if ctx (format " :%s:" ctx) "")
-                                           (format-time-string "[%Y-%m-%d]"))))
-                       (let ((ctx (my/gtd-ask-context)))
-                         (goto-char (cdr (assoc pick cands)))
-                         (org-todo "NEXT")
-                         (when ctx (org-toggle-tag ctx 'on)))))
-                 (let ((purpose    (read-string "Purpose (why): "))
-                       (outcome    (read-string "Successful outcome: "))
-                       (first-next (read-string "First NEXT action: "))
-                       (ctx (my/gtd-ask-context)))
-                   (org-end-of-subtree t t)
+                    (heading (replace-regexp-in-string
+                              " *\\[[0-9]*[%/][0-9]*\\] *" "" (org-get-heading t t t t)))
+                    (end     (save-excursion (org-end-of-subtree t t))))
+               (org-edit-headline heading)
+               (let ((purpose (read-string "Purpose (why): "))
+                     (outcome (read-string "Successful outcome: "))
+                     (first-next (read-string "First NEXT action: "))
+                     (ctx (my/gtd-ask-context)))
+                 (unless (re-search-forward "^\\*Purpose:" end t)
+                   (goto-char end)
+                   (insert (format "\n\n*Purpose:* %s\n\n*Successful outcome:* %s\n"
+                                   purpose outcome)))
+                 (with-current-buffer (find-file-noselect
+                                       (expand-file-name "tasks.org" dir))
+                   (goto-char (point-max))
                    (unless (bolp) (insert "\n"))
-                   (unless info
-                     (insert (format "%s Info\n\n*Purpose:* %s\n\n*Successful outcome:* %s\n\n"
-                                     sub purpose outcome)))
-                   (unless notes
-                     (insert (format "%s Notes\n\n" sub)))
-                   (insert (format "%s Tasks [/]\n%s NEXT %s%s\n:PROPERTIES:\n:ACTIVATED: %s\n:END:\n"
-                                   sub task first-next (if ctx (format " :%s:" ctx) "")
-                                   (format-time-string "[%Y-%m-%d]")))))
-               (goto-char here))
-             (org-back-to-heading t)
-             (org-refile nil nil
-                         (list "projects.org" (expand-file-name "projects.org" dir) nil nil)))
+                   (insert (format "* NEXT %s%s\n:PROPERTIES:\n:PROJECT: %s\n:ACTIVATED: %s\n:END:\n/Captured/ from clarify\n\n"
+                                   first-next (if ctx (format " :%s:" ctx) "")
+                                   heading
+                                   (format-time-string "[%Y-%m-%d]")))
+                   (save-buffer)))
+               (goto-char here)
+               (org-back-to-heading t)
+               (org-refile nil nil
+                           (list "projects.org" (expand-file-name "projects.org" dir) nil nil))))
            (message "Expanded to project.")))))
 
     (org-agenda-redo)

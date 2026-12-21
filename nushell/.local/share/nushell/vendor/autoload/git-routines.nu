@@ -1,4 +1,4 @@
-# git-rituals.nu — Sunrise & Sunset
+# git-routines.nu — Sunrise & Sunset
 # =========================================================
 # Daily git sync commands. Lives in the nushell Stow package
 # (vendor/autoload), so `sunrise` and `sunset` exist in every
@@ -103,31 +103,31 @@ def sunset-mirror [target: path, --dry-run] {
 }
 
 # ─────────────────────────────────────────────────────────
-# OPT-IN — git-rituals.nuon names the repos sunrise and sunset may touch.
+# OPT-IN — git-routines.nuon names the repos sunrise and sunset may touch.
 # This file is a symlink made by Stow, so the list is found beside
 # the real file in dot (path expand follows the link).
 # ─────────────────────────────────────────────────────────
-const rituals_self = path self
+const routines_self = path self
 
-def ritual-rules-file []: nothing -> path {
-    $rituals_self | path expand | path dirname | path join 'git-rituals.nuon'
+def routine-rules-file []: nothing -> path {
+    $routines_self | path expand | path dirname | path join 'git-routines.nuon'
 }
 
-# An empty list when git-rituals.nuon is missing: nothing is allowed, so nothing is touched.
-def ritual-allowed-repos []: nothing -> list<string> {
-    let file = (ritual-rules-file)
+# An empty list when git-routines.nuon is missing: nothing is allowed, so nothing is touched.
+def routine-allowed-repos []: nothing -> list<string> {
+    let file = (routine-rules-file)
     if ($file | path exists) { open $file | get repos? | default [] } else { [] }
 }
 
 # True when the repo holding $target is opted in; otherwise prints why not.
 # Called before any fetch, pull or stage, so a refused repo is never touched.
-def ritual-allowed [ritual: string, target: path]: nothing -> bool {
+def routine-allowed [routine: string, target: path]: nothing -> bool {
     let repo_name = (^git -C $target rev-parse --show-toplevel | str trim | path basename)
-    let allowed = (ritual-allowed-repos)
+    let allowed = (routine-allowed-repos)
     if ($repo_name in $allowed) { return true }
-    print $"(ansi red)✗  refused(ansi reset)  ($repo_name) is not a ($ritual) repo"
-    print $"   ($ritual) only touches: ($allowed | str join ', ')"
-    print $"   Use git by hand here, or add it to (ritual-rules-file)"
+    print $"(ansi red)✗  refused(ansi reset)  ($repo_name) is not a ($routine) repo"
+    print $"   ($routine) only touches: ($allowed | str join ', ')"
+    print $"   Use git by hand here, or add it to (routine-rules-file)"
     print ""
     false
 }
@@ -136,7 +136,7 @@ def ritual-allowed [ritual: string, target: path]: nothing -> bool {
 # SUNSET — End-of-day git sync
 #
 # Workflow: opt-in guard → fetch → conflict guard → stage → commit → push
-# Safety:   Refuses any repo not named in git-rituals.nuon.
+# Safety:   Refuses any repo not named in git-routines.nuon.
 #           Aborts if remote has diverged from local work.
 #           Pulls cleanly if remote is simply ahead (no local changes).
 #
@@ -171,7 +171,7 @@ def sunset [
     }
 
     # ── Guard: is this repo opted in? ───────────────────
-    if not (ritual-allowed 'sunset' $target) { return }
+    if not (routine-allowed 'sunset' $target) { return }
 
     # ── [1/5] Fetch ──────────────────────────────────────
     print -n $"(ansi yellow)→(ansi reset)  [1/5] fetch         "
@@ -320,10 +320,10 @@ def sunset [
 }
 
 # ─────────────────────────────────────────────────────────
-# SUNRISE — Start-of-day ritual (stub — grow this over time)
+# SUNRISE — Start-of-day routine (stub — grow this over time)
 #
 # Current: opt-in guard → pull latest (fast-forward only) → show status
-# Safety:  Refuses any repo not named in git-rituals.nuon.
+# Safety:  Refuses any repo not named in git-routines.nuon.
 # Future ideas (uncomment/add as you go):
 #   - Open today's org-mode daily note
 #   - Show today's calendar events (Google Calendar MCP)
@@ -356,7 +356,7 @@ def sunrise [
     }
 
     # Guard: is this repo opted in?
-    if not (ritual-allowed 'sunrise' $target) { return }
+    if not (routine-allowed 'sunrise' $target) { return }
 
     # Pull latest. --ff-only: move forwards or stop; never make a merge commit.
     print -n $"(ansi yellow)→(ansi reset)  [1/2] pull          "

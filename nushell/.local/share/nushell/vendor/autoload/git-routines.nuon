@@ -1,4 +1,4 @@
-# Which repos the git rituals (`sunrise`, `sunset`) may touch. Opt-in, like autosync.nuon:
+# Which repos the git routines (`sunrise`, `sunset`) may touch. Opt-in, like autosync.nuon:
 # a repo not listed here is refused before anything happens (no fetch, no pull,
 # no stage, no commit, no push), so a team repo is always mine to work by hand.
 # Repos are named by their folder (the top of the git work tree), not a path,

@@ -2,7 +2,7 @@
 # (Stow: nushell vendor/autoload)
 #
 #   awake                                        until Ctrl-C (a work-from-home day)
-#   awake transcripts-raw.nu fetch re-dossett    only while the overnight download runs
+#   awake backup.nu run nightly                  only while that command runs
 #
 # Nothing is changed in Settings: the hold ends by itself when the command
 # finishes or I press Ctrl-C, so I can't forget to switch it back.
@@ -13,7 +13,7 @@
 
 # Keep the screen on and the computer awake while COMMAND runs (or until Ctrl-C).
 @example "All day, until Ctrl-C" {awake}
-@example "Only while the download runs" {awake transcripts-raw.nu fetch re-dossett}
+@example "Only while that command runs" {awake backup.nu run nightly}
 def awake [
     ...command: string                  # What to run while awake (nothing: hold until Ctrl-C)
     --why: string = 'awake (Nushell)'   # The reason GNOME shows for the hold

@@ -381,7 +381,7 @@ def tell-checks [targets: table] {
     let before = try { open (checks-file) } catch { {} }
     mut now = $before
     for r in ($targets | where {|t| $t.commit and ($t.repo | str starts-with 'gtd-') }) {
-        let run = ^nu $script json $r.path | complete
+        let run = ^nu $script $r.path json | complete
         if $run.exit_code != 0 { continue }
         let found = try { $run.stdout | from json } catch { [] }
         let rules_now = $found | get -o says | default [] | uniq
