@@ -10,7 +10,7 @@
 ;; holds items, not TODOs; every action carries a legal context.
 
 (defconst gtd-check-contexts
-  '("@calls" "@computer" "@errands" "@office" "@home" "@agendas" "@read" "@anywhere")
+  '("@calls" "@computer" "@email" "@messages" "@errands" "@office" "@home" "@agendas" "@read" "@anywhere")
   "The legal contexts, as in init.el's org-tag-alist.")
 
 (defconst gtd-check-rules
@@ -21,6 +21,12 @@
      :says "projects.org holds a TODO/NEXT/WAITING keyword (actions live in tasks.org)")
     (project-cookie
      :says "projects.org holds a [%] or [/] progress cookie (flat projects have none)")
+    (project-structure
+     :says "A project's only child heading must be Project Support (flat projects, 2026-12-21)")
+    (project-code
+     :says "A project has no :CODE: property (P-YYMM-NN)")
+    (project-multi-next
+     :says "A project has more than one NEXT action in tasks.org (exactly one per project)")
     (someday-todo
      :says "someday-maybe.org holds a TODO item (someday items carry no keyword)")
     (todo-outside-inbox
@@ -72,7 +78,22 @@
              (while (re-search-forward "\\[[0-9]*\\([%/]\\)[0-9]*\\]" nil t)
                (push (gtd-check--found dir 'project-cookie
                                        buffer-file-name (line-beginning-position) nil)
-                     found)))
+                     found))
+             ;; Project Support is the only legal child heading.
+             (goto-char (point-min))
+             (while (re-search-forward "^\\*\\* " nil t)
+               (unless (string= (org-get-heading t t t t) "Project Support")
+                 (push (gtd-check--found dir 'project-structure
+                                         buffer-file-name (line-beginning-position) nil)
+                       found)))
+             ;; Every active project carries a :CODE:.
+             (goto-char (point-min))
+             (while (re-search-forward "^\\* " nil t)
+               (unless (or (org-entry-is-done-p)
+                           (org-entry-get (point) "CODE"))
+                 (push (gtd-check--found dir 'project-code
+                                         buffer-file-name (line-beginning-position) nil)
+                       found))))
             ((string-suffix-p "someday-maybe.org" buffer-file-name)
              (while (re-search-forward "^\\*+ \\(?:TODO\\|NEXT\\|WAITING\\)\\b" nil t)
                (push (gtd-check--found dir 'someday-todo
@@ -111,8 +132,9 @@
                    (push (gtd-check--found dir 'todo-outside-inbox
                                            buffer-file-name (line-beginning-position) nil)
                          found))))))))))
-    ;; project-without-next: each active project in projects.org must have a
-    ;; NEXT in tasks.org whose :PROJECT: names it.
+    ;; project-without-next / project-multi-next: each active project in
+    ;; projects.org has its ONE NEXT in tasks.org, joined by :PROJECT_CODE:
+    ;; matching the project's :CODE: (fallback: the old :PROJECT: name match).
     (let ((projects-file (expand-file-name "projects.org" dir))
           (tasks-file (expand-file-name "tasks.org" dir)))
       (when (and (file-exists-p projects-file) (file-exists-p tasks-file))
@@ -122,20 +144,28 @@
            (while (re-search-forward "^\\* " nil t)
              (unless (org-entry-is-done-p)
                (let* ((project (org-get-heading t t t t))
-                      (has-next (with-current-buffer (find-file-noselect tasks-file)
-                                  (save-excursion
-                                    (goto-char (point-min))
-                                    (catch 'ok
-                                      (while (re-search-forward "^\\* NEXT\\b" nil t)
-                                        (when (string=
-                                               (org-entry-get (point) "PROJECT" t)
-                                               project)
-                                          (throw 'ok t)))
-                                      nil)))))
-                 (unless has-next
+                      (code (org-entry-get (point) "CODE"))
+                      (nexts 0)
+                      (matched 0))
+                 (with-current-buffer (find-file-noselect tasks-file)
+                   (org-with-wide-buffer
+                    (goto-char (point-min))
+                    (while (re-search-forward "^\\* NEXT\\b" nil t)
+                      (setq nexts (1+ nexts))
+                      (let ((pc (org-entry-get (point) "PROJECT_CODE" t))
+                            (po (org-entry-get (point) "PROJECT" t)))
+                        (when (or (and code pc (string= pc code))
+                                  (and po (string= po project)))
+                          (setq matched (1+ matched)))))))
+                 (cond
+                  ((= matched 0)
                    (push (gtd-check--found dir 'project-without-next
                                            buffer-file-name (line-beginning-position) nil)
-                         found)))))))))
+                         found))
+                  ((> matched 1)
+                   (push (gtd-check--found dir 'project-multi-next
+                                           buffer-file-name (line-beginning-position) nil)
+                         found))))))))))
     (nreverse found)))
 
 (defun gtd-check-summary (found)

@@ -760,6 +760,8 @@ With PULL-ONLY (or a prefix argument), only bring changes in."
   (org-tag-alist
    '(("@calls"    . ?c)   ; Calls: phone or Teams
      ("@computer" . ?p)   ; At Computer
+     ("@email"    . ?E)   ; Email: sending or triage (professional)
+     ("@messages" . ?M)   ; Chat/DM: Teams, WhatsApp (professional)
      ("@errands"  . ?e)   ; Errands: out and about
      ("@office"   . ?o)   ; At Office: only possible on site
      ("@home"     . ?h)   ; At Home
@@ -770,7 +772,7 @@ With PULL-ONLY (or a prefix argument), only bring changes in."
      ("event"     . ?v)
      ("deadline"  . ?l)))
   ;; A project (top-level heading in projects.org) is stuck when its one
-  ;; next action (in tasks.org, :PROJECT: property naming it) is missing.
+  ;; next action (in tasks.org, :PROJECT_CODE: naming its :CODE:) is missing.
   ;; Allen's flag: "You have __ projects with no next action".
   ;; Finished (DONE) projects are never stuck.
   (org-stuck-projects '("LEVEL=1/-DONE" ("NEXT") nil ""))
@@ -1122,6 +1124,8 @@ The window that showed the last project is reused, so n and p never split again.
   (defconst my/org-contexts
     '(("@calls"    . "Calls")
       ("@computer" . "At Computer")
+      ("@email"    . "Email")
+      ("@messages" . "Messages (Teams, chat)")
       ("@office"   . "At Office")
       ("@agendas"  . "Agendas (people and meetings)")
       ("@read"     . "Read/Review")
@@ -1837,11 +1841,35 @@ context it needs. One key from my contexts; SPC leaves it for later
                     projects))))))
     (nreverse projects)))
 
+(defun my/gtd-project-code (project dir)
+  "PROJECT heading's :CODE: property in DIR's projects.org, nil if absent."
+  (with-current-buffer (find-file-noselect (expand-file-name "projects.org" dir))
+    (save-excursion
+      (goto-char (point-min))
+      (catch 'found
+        (while (re-search-forward
+                (format "^\\* %s\\s-*$" (regexp-quote project)) nil t)
+          (throw 'found (org-entry-get (point) "CODE")))
+        nil))))
+
+(defun my/gtd-next-project-code (&optional dir)
+  "Next unused project code P-YYMM-NN for this month, from projects.org CODEs.
+DIR is the space folder; nil means my home space."
+  (let* ((file (expand-file-name "projects.org" (or dir my/org-root)))
+         (prefix (format "P-%s" (format-time-string "%y%m")))
+         (codes (and (file-exists-p file)
+                     (org-map-entries
+                      (lambda () (or (org-entry-get (point) "CODE") ""))
+                      nil (list file)))))
+    (cl-loop for n from 1
+             for code = (format "%s-%02d" prefix n)
+             unless (member code codes) return code)))
+
 (defun my/gtd-move-action-to-project (marker project dir &optional state)
-  "Move the action at MARKER under PROJECT's heading in DIR's projects.org
-as plain text (its TODO keyword stripped). When PROJECT has no next action
-yet in tasks.org, the moved action becomes it: NEXT there with a :PROJECT:
-property naming the project."
+  "Move the action at MARKER under PROJECT's Project Support heading
+in DIR's projects.org as plain text (its TODO keyword stripped). When
+PROJECT has no next action yet in tasks.org, the moved action becomes it:
+NEXT there with a :PROJECT_CODE: naming the project's :CODE:."
   (ignore state)                       ; kept for call compatibility
   (org-with-point-at marker
     (org-back-to-heading t)
@@ -1853,35 +1881,48 @@ property naming the project."
       (unless (re-search-forward
                (format "^\\* %s\\s-*$" (regexp-quote project)) nil t)
         (error "Project not found: %s" project))
-      (org-end-of-subtree t)
-      (unless (bolp) (insert "\n"))
-      (let ((beg (point)))
-        (org-paste-subtree 2)
-        (save-excursion
-          (goto-char beg)
-          (org-map-tree
-           (lambda ()
-             (when (org-get-todo-state)
-               (org-todo ""))))))
+      ;; Into Project Support: create it if absent, then paste inside it.
+      (let ((support-end nil))
+        (unless (re-search-forward "^\\*\\* Project Support\\s-*$" nil t)
+          (org-end-of-subtree t)
+          (insert "\n** Project Support\n")
+          (forward-line -1))
+        (org-end-of-subtree t)
+        (setq support-end (point))
+        (unless (bolp) (insert "\n"))
+        (let ((beg (point)))
+          (org-paste-subtree 3)
+          (save-excursion
+            (goto-char beg)
+            (org-map-tree
+             (lambda ()
+               (when (org-get-todo-state)
+                 (org-todo "")))))))
       (save-buffer)))
   (unless (my/gtd-project-has-next project dir)
-    (with-current-buffer (find-file-noselect (expand-file-name "tasks.org" dir))
-      (goto-char (point-max))
-      (unless (bolp) (insert "\n"))
-      (insert (format "* NEXT %s\n:PROPERTIES:\n:PROJECT: %s\n:END:\n/Captured/ from clarify\n\n"
-                      project project))
-      (save-buffer))))
+    (let ((code (my/gtd-project-code project dir)))
+      (with-current-buffer (find-file-noselect (expand-file-name "tasks.org" dir))
+        (goto-char (point-max))
+        (unless (bolp) (insert "\n"))
+        (insert (format "* NEXT %s\n:PROPERTIES:\n:PROJECT_CODE: %s\n:END:\n/Captured/ from clarify\n\n"
+                        (or code project) (or code "")))
+        (save-buffer)))))
 
 (defun my/gtd-project-has-next (project dir)
-  "Whether tasks.org in DIR has a NEXT with :PROJECT: PROJECT."
-  (with-current-buffer (find-file-noselect (expand-file-name "tasks.org" dir))
-    (save-excursion
-      (goto-char (point-min))
-      (catch 'found
-        (while (re-search-forward "^\\* NEXT\\b" nil t)
-          (when (string= (org-entry-get (point) "PROJECT" t) project)
-            (throw 'found t)))
-        nil))))
+  "Whether tasks.org in DIR has a NEXT with :PROJECT_CODE: matching
+PROJECT's :CODE: (falls back to the old :PROJECT: name match)."
+  (let ((code (my/gtd-project-code project dir)))
+    (with-current-buffer (find-file-noselect (expand-file-name "tasks.org" dir))
+      (save-excursion
+        (goto-char (point-min))
+        (catch 'found
+          (while (re-search-forward "^\\* NEXT\\b" nil t)
+            (let ((pc (org-entry-get (point) "PROJECT_CODE" t))
+                  (po (org-entry-get (point) "PROJECT" t)))
+              (when (or (and code pc (string= pc code))
+                        (and po (string= po project)))
+                (throw 'found t))))
+          nil)))))
 
 (defun my/gtd-clarify ()
   "Process the current agenda item through the GTD decision tree."
@@ -1970,10 +2011,10 @@ property naming the project."
 
           (?p
            ;; The flat project format: a level-1 heading in projects.org
-           ;; (the Projects list) with purpose, successful outcome and
-           ;; notes beneath. Its ONE next action goes to tasks.org as
-           ;; NEXT with a :PROJECT: property naming it. Existing support
-           ;; material stays under the project heading by hand.
+           ;; (the Projects list) with purpose, successful outcome and a
+           ;; Project Support heading beneath. Its ONE next action goes to
+           ;; tasks.org as NEXT with a :PROJECT_CODE: naming the project's
+           ;; :CODE: (P-YYMM-NN, assigned here).
            (org-with-point-at marker
              (org-back-to-heading t)
              (org-todo "")          ; a project has no keyword: its list is its status
@@ -1985,18 +2026,23 @@ property naming the project."
                (let ((purpose (read-string "Purpose (why): "))
                      (outcome (read-string "Successful outcome: "))
                      (first-next (read-string "First NEXT action: "))
-                     (ctx (my/gtd-ask-context)))
+                     (ctx (my/gtd-ask-context))
+                     (code nil))
                  (unless (re-search-forward "^\\*Purpose:" end t)
                    (goto-char end)
-                   (insert (format "\n\n*Purpose:* %s\n\n*Successful outcome:* %s\n"
-                                   purpose outcome)))
+                   (insert (format "\n\n*Purpose:* %s\n\n*Successful outcome:* %s\n** Project Support\n"
+                                   purpose outcome))
+                   (save-buffer))
+                 (setq code (my/gtd-next-project-code dir))
+                 (org-entry-put (point) "CODE" code)
+                 (save-buffer)
                  (with-current-buffer (find-file-noselect
                                        (expand-file-name "tasks.org" dir))
                    (goto-char (point-max))
                    (unless (bolp) (insert "\n"))
-                   (insert (format "* NEXT %s%s\n:PROPERTIES:\n:PROJECT: %s\n:ACTIVATED: %s\n:END:\n/Captured/ from clarify\n\n"
+                   (insert (format "* NEXT %s%s\n:PROPERTIES:\n:PROJECT_CODE: %s\n:ACTIVATED: %s\n:END:\n/Captured/ from clarify\n\n"
                                    first-next (if ctx (format " :%s:" ctx) "")
-                                   heading
+                                   code
                                    (format-time-string "[%Y-%m-%d]")))
                    (save-buffer)))
                (goto-char here)
